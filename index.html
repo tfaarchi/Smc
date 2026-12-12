@@ -25,6 +25,12 @@ button.actif{background:var(--bleu);color:#04121f;font-weight:600}
 </head>
 <body>
 <div id="alerte"></div>
+  <div id="porte" style="display:none;position:fixed;inset:0;background:#0b1220;z-index:99;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:20px;text-align:center">
+  <h2 id="pt" style="margin:0">Connexion</h2>
+  <input id="pm1" type="password" placeholder="Mot de passe" style="width:100%;max-width:300px;padding:12px;font-size:16px;border-radius:8px;border:1px solid #2c3a5e;background:#141c2e;color:#e6ebf5">
+  <button id="pb1">Se connecter</button>
+  <div id="pe" class="petit"></div>
+</div>
 <header>
   <div class="rangee">
     <select id="symbole">
@@ -194,7 +200,7 @@ function dessiner(){
     cx.fillRect(xa, py(z.haut), Math.max(4,xb-xa), Math.max(2,py(z.bas)-py(z.haut)));
     if(i0 >= debut){
       cx.fillStyle = '#fff'; cx.font = 'bold 10px sans-serif';
-      cx.fillText(z.type + (z.sens>0 ? ' ↑ ' : ' ↓ ') + hc(z.t), xa+2, py(z.haut)-3);
+      cx.fillText((z.nom||'H1') + ' ' + z.type + (z.sens>0 ? ' ↑ ' : ' ↓ ') + hc(z.t), xa+2, py(z.haut)-3);
     }
   });
 
@@ -399,9 +405,27 @@ window.addEventListener('resize', dessiner);
   }, {passive:true});
   cv.addEventListener('touchend', () => { x0 = null; deux = false; }, {passive:true});
 })();
-
-actualiser();
-setInterval(actualiser, 60000);
+const HASH = 'dadcfffd269fbc8ea053cf068c96bce13a11710ba2d213d50a0e5de35a06709f';
+async function sha(t){
+  const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('smc:' + t));
+  return Array.from(new Uint8Array(b)).map(x => x.toString(16).padStart(2,'0')).join('');
+}
+function demarrer(){ $('porte').style.display = 'none'; actualiser(); setInterval(actualiser, 60000); }
+(function(){
+  if(HASH && localStorage.getItem('smcOk') === HASH){ demarrer(); return; }
+  $('porte').style.display = 'flex';
+  $('pt').textContent = HASH ? 'Connexion' : 'Choisis ton mot de passe';
+  $('pb1').textContent = HASH ? 'Se connecter' : "Créer l'empreinte";
+  $('pb1').onclick = async () => {
+    const h = await sha($('pm1').value);
+    if(!HASH){
+      $('pe').innerHTML = 'Empreinte à copier dans le code :<br><b style="word-break:break-all;user-select:all">' + h + '</b>';
+      return;
+    }
+    if(h === HASH){ try{ localStorage.setItem('smcOk', HASH); }catch(e){} demarrer(); }
+    else $('pe').textContent = 'Mot de passe incorrect.';
+  };
+})();
 </script>
 </body>
 </html>
