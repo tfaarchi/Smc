@@ -809,6 +809,134 @@ $('sortir').onclick = () => demander(t('qdec'), deconnecter);
     dessiner();
   };
 })();
+  /* ===== Alarmes sur les signaux ===== */
+(function(){
+  const lire = (k, d) => { try{ return JSON.parse(localStorage.getItem(k)) ?? d; }catch(e){ return d; } };
+  const ecrire = (k, v) => { try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){} };
+  let alarmes = lire('smcAlarmes', []), audio = null, boucle = null, fin = null, verrou = null, enCours = false;
+  const reg = lire('smcSon', { son:'bip', min:1 });
+  const SONS = {
+    bip:     { onde:'square',   notes:[880, 880, 880] },
+    sirene:  { onde:'sawtooth', notes:[600, 900, 1200, 900] },
+    cloche:  { onde:'sine',     notes:[1320, 990, 660] },
+    urgence: { onde:'square',   notes:[1500, 700, 1500, 700] }
+  };
+
+  const carte = document.createElement('div');
+  carte.className = 'carte';
+  carte.innerHTML = '<h3>⏰ Alarme</h3><div class="rangee"><select id="alSon"><option value="bip">Bip</option><option value="sirene">Sirène</option><option value="cloche">Cloche</option><option value="urgence">Urgence</option></select><label>Durée (min) <input id="alMin" type="number" min="1" max="60" style="width:70px"></label><button id="alTest">▶ Tester</button></div>';
+  $('idees').parentNode.insertAdjacentElement('beforebegin', carte);
+
+  const stop = document.createElement('button');
+  stop.style.cssText = 'display:none;position:fixed;left:16px;right:16px;bottom:90px;z-index:125;padding:22px;font-size:18px;font-weight:700;background:#ff5c5c;color:#fff';
+  document.body.appendChild(stop);
+
+  $('alSon').value = reg.son; $('alMin').value = reg.min;
+  $('alSon').onchange = () => { reg.son = $('alSon').value; ecrire('smcSon', reg); };
+  $('alMin').onchange = () => { reg.min = Math.min(60, Math.max(1, +$('alMin').value || 1)); $('alMin').value = reg.min; ecrire('smcSon', reg); };
+
+  function preparer(){
+    if(!audio) audio = new (window.AudioContext || window.webkitAudioContext)();
+    audio.resume();
+    if(alarmes.length && navigator.wakeLock && (!verrou || verrou.released))
+      navigator.wakeLock.request('screen').then(v => { verrou = v; }).catch(() => {});
+  }
+  document.addEventListener('click', preparer);
+
+  function jouer(){
+    const s = SONS[reg.son] || SONS.bip;
+    s.notes.forEach((f,i) => {
+      const o = audio.createOscillator(), d = audio.currentTime + i*0.25;
+      o.type = s.onde; o.frequency.value = f; o.connect(audio.destination);
+      o.start(d); o.stop(d + 0.2);
+    });
+    if(navigator.vibrate) navigator.vibrate(500);
+  }
+  function arreter(){ clearInterval(boucle); clearTimeout(fin); stop.style.display = 'none'; }
+  function sonner(msg, duree){
+    preparer(); arreter(); jouer();
+    boucle = setInterval(jouer, 1300);
+    fin = setTimeout(arreter, duree);
+    stop.textContent = '⏹ ARRÊTER — ' + msg;
+    stop.style.display = 'block';
+  }
+  stop.onclick = arreter;
+  $('alTest').onclick = () => sonner('test', 4000);
+
+  const cle = z => etat.symbole + z.type + z.sens + z.haut.toFixed(5) + z.t;
+  const avant = afficherIdees;
+  afficherIdees = function(){
+    avant();
+    $('idees').querySelectorAll('.idee').forEach((el,i) => {
+      const z = etat.idees[i]; if(!z) return;
+      const id = cle(z), active = alarmes.some(a => a.id === id);
+      const b = document.createElement('button');
+      b.textContent = active ? '🔔 Alarme activée (retirer)' : '🔕 Activer l’alarme';
+      b.classList.toggle('actif', active);
+      b.onclick = () => {
+        if(active) alarmes = alarmes.filter(a => a.id !== id);
+        else alarmes.push({ id, sym:etat.symbole, type:z.type, haut:z.haut, bas:z.bas, depuis:Date.now() });
+        ecrire('smcAlarmes', alarmes); preparer(); afficherIdees();
+      };
+      el.appendChild(b);
+    });
+  };
+
+  async function surveiller(){
+    if(enCours) return;
+    enCours = true;
+    for(const sym of [...new Set(alarmes.map(a => a.sym))]){
+      try{
+        const b = await chargerBougies(sym, 5), prix = b[b.length-1].c;
+        alarmes.filter(a => a.sym === sym).forEach(a => {
+          const atteint = (prix <= a.haut && prix >= a.bas) || b.some(x => x.t >= a.depuis && x.l <= a.haut && x.h >= a.bas);
+          if(!atteint) return;
+          alarmes = alarmes.filter(x => x.id !== a.id);
+          ecrire('smcAlarmes', alarmes);
+          sonner(sym + ' ' + a.type, reg.min*60000);
+          afficherIdees();
+        });
+      }catch(e){}
+    }
+    enCours = false;
+  }
+  setInterval(surveiller, 20000);
+})();
+  /* ===== Alarmes envoyées au programme Google ===== */
+(function(){
+  const liste = () => { try{ return JSON.parse(localStorage.getItem('smcAlarmes')) || []; }catch(e){ return []; } };
+  const adresse = () => { try{ return localStorage.getItem('smcUrl') || ''; }catch(e){ return ''; } };
+
+  async function envoyer(action, alarme){
+    if(!adresse()){ toast('⚠️ Touche d’abord 📡'); return; }
+    try{
+      const r = await fetch(adresse(), { method:'POST', body:JSON.stringify({ action, alarme }) });
+      if((await r.text()) !== 'ok') throw new Error();
+      toast(action === 'ajouter' ? '✔ Alarme envoyée au programme' : '✔ Alarme retirée du programme');
+    }catch(e){ toast('⚠️ Échec : programme non joint'); }
+  }
+
+  $('idees').addEventListener('click', () => {
+    const avant = liste();
+    setTimeout(() => {
+      const apres = liste();
+      apres.filter(a => !avant.some(x => x.id === a.id)).forEach(a => envoyer('ajouter', a));
+      avant.filter(a => !apres.some(x => x.id === a.id)).forEach(a => envoyer('retirer', a));
+    }, 0);
+  }, true);
+
+  const bouton = document.createElement('button');
+  bouton.textContent = '📡 Connecter le téléphone';
+  $('alSon').parentNode.appendChild(bouton);
+  bouton.onclick = async () => {
+    const u = (prompt('Colle l’adresse qui finit par /exec', adresse()) || '').trim();
+    if(!u) return;
+    if(!u.startsWith('https://script.google.com/') || !u.endsWith('/exec')){ toast('⚠️ Adresse incorrecte'); return; }
+    try{ localStorage.setItem('smcUrl', u); }catch(e){}
+    await envoyer('retirer', { id:'test' });
+    for(const a of liste()) await envoyer('ajouter', a);
+  };
+})();
   async function actualiser(){
   try{
     const h1 = await chargerBougies(etat.symbole, 60);
