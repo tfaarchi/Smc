@@ -1,0 +1,407 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<meta name="theme-color" content="#0b1220">
+<title>SMC Trader</title>
+<style>
+:root{--fond:#0b1220;--carte:#141c2e;--texte:#e6ebf5;--vert:#2ecc71;--rouge:#ff5c5c;--or:#f5c542;--bleu:#4da3ff}
+*{box-sizing:border-box}
+body{margin:0;background:var(--fond);color:var(--texte);font-family:system-ui,sans-serif}
+header{padding:10px 12px;background:var(--carte);position:sticky;top:0;z-index:5}
+.rangee{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.barre{padding:6px 12px}
+select,button{background:#1f2a44;color:var(--texte);border:1px solid #2c3a5e;border-radius:8px;padding:8px 10px;font-size:15px}
+button.actif{background:var(--bleu);color:#04121f;font-weight:600}
+#prix{font-size:20px;font-weight:700;margin-left:auto}
+#graph{width:100%;height:48vh;display:block;background:#0e1628}
+.carte{background:var(--carte);margin:10px;padding:10px 12px;border-radius:10px}
+.carte h3{margin:0 0 6px;font-size:15px}
+.idee{border-left:4px solid var(--bleu);padding:6px 8px;margin:8px 0;background:#10192d;border-radius:6px;font-size:14px;line-height:1.5}
+.petit{font-size:12px;opacity:.7}
+#alerte{display:none;background:var(--or);color:#222;padding:8px 12px;font-weight:700;text-align:center}
+</style>
+</head>
+<body>
+<div id="alerte"></div>
+<header>
+  <div class="rangee">
+    <select id="symbole">
+      <option value="XAUUSD">Or XAU/USD</option>
+      <option value="EURUSD">EUR/USD</option>
+      <option value="GBPUSD">GBP/USD</option>
+    </select>
+    <span id="prix">--</span>
+  </div>
+  <div class="rangee" id="tfs" style="margin-top:8px">
+    <button data-tf="5">M5</button><button data-tf="15">M15</button><button data-tf="30">M30</button>
+    <button data-tf="60" class="actif">H1</button><button data-tf="120">H2</button>
+    <button data-tf="240">H4</button><button data-tf="1440">D1</button>
+  </div>
+</header>
+
+<div class="rangee barre">
+  <button id="jm">◀ Jour</button><b id="jl">Aujourd'hui</b><button id="jp">Jour ▶</button>
+</div>
+<div class="rangee barre" id="filtres">
+  <button data-f="TOUT" class="actif">Tout</button><button data-f="BPR">BPR</button>
+  <button data-f="FVG">FVG</button><button data-f="OB">Order Block</button>
+</div>
+
+<canvas id="graph"></canvas>
+
+<div class="rangee barre">
+  <button id="zp">Zoom +</button><button id="zm">Zoom -</button><button id="zr">Dernières bougies</button><button id="zoff">Masquer zones</button><button id="zon" class="actif">Afficher zones</button>
+</div>
+<div class="rangee barre">
+  <button id="pp">Prix +</button><button id="pm">Prix -</button><button id="ph">Prix ↑</button>
+  <button id="pb">Prix ↓</button><button id="pa">Auto</button>
+</div>
+
+<div class="carte">
+  <h3>Idées de trade (stop, objectifs 2R et 3R)</h3>
+  <div id="idees"><span class="petit">Chargement des données...</span></div>
+</div>
+<div class="carte">
+  <h3>Gestion du risque</h3>
+  <div class="rangee">
+    <label>Capital ($) <input id="capital" type="number" value="100" style="width:90px"></label>
+    <label>Risque (%) <input id="risque" type="number" value="1" step="0.1" style="width:70px"></label>
+  </div>
+  <div id="calcRisque" class="petit" style="margin-top:6px"></div>
+</div>
+<p class="petit" style="padding:0 12px 20px">Aide à l'analyse uniquement. Ce n'est pas un conseil en investissement.</p>
+
+<script>
+const $ = id => document.getElementById(id);
+const BINANCE = { XAUUSD:'PAXGUSDT', EURUSD:'EURUSDT', GBPUSD:'GBPUSDT' };
+const BINTF = { 5:'5m', 15:'15m', 30:'30m', 60:'1h', 120:'2h', 240:'4h', 1440:'1d' };
+const etat = { symbole:'XAUUSD', tf:60, bougies:[], zones:[], idees:[], fibo:null };
+const vue = { nb:80, decal:0, vz:1, vo:0 };
+const jour = { decal:0 };
+const filtre = { type:'TOUT' };
+const cv = $('graph'), cx = cv.getContext('2d');
+const fmt = v => v>100 ? v.toFixed(2) : v.toFixed(5);
+const hc = t => new Date(t).toLocaleString('fr-FR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
+const hh = t => new Date(t).toLocaleString('fr-FR',{weekday:'short',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
+
+async function chargerBougies(symbole, tf){
+  const url = 'https://api.binance.com/api/v3/klines?symbol=' + BINANCE[symbole] + '&interval=' + BINTF[tf] + '&limit=500';
+  const rep = await fetch(url);
+  if(!rep.ok) throw new Error('HTTP ' + rep.status);
+  const d = await rep.json();
+  return d.map(k => ({ t:k[0], o:+k[1], h:+k[2], l:+k[3], c:+k[4] }));
+}
+
+function memeJour(t){
+  const d = new Date(); d.setHours(0,0,0,0); d.setDate(d.getDate() - jour.decal);
+  return t >= d.getTime() && t < d.getTime() + 86400000;
+}
+
+// ====== DETECTION ======
+function detecterFVG(b){
+  const z = [];
+  for(let i=2;i<b.length;i++){
+    if(b[i-2].h < b[i].l) z.push({type:'FVG', sens:1,  haut:b[i].l,   bas:b[i-2].h, i:i-1});
+    if(b[i-2].l > b[i].h) z.push({type:'FVG', sens:-1, haut:b[i-2].l, bas:b[i].h,   i:i-1});
+  }
+  return z;
+}
+function estIntacte(z, b){
+  for(let k=z.i+2;k<b.length;k++){
+    if(z.sens>0 && b[k].c < z.bas) return false;
+    if(z.sens<0 && b[k].c > z.haut) return false;
+  }
+  return true;
+}
+function detecterOB(b){
+  const z = [];
+  const corps = b.map(x => Math.abs(x.c - x.o));
+  const moy = corps.reduce((a,c) => a + c, 0) / corps.length;
+  for(let i=1;i<b.length;i++){
+    if(corps[i] <= 1.2*moy) continue;
+    const hauss = b[i].c > b[i].o, p = b[i-1];
+    if(hauss && p.c < p.o)  z.push({type:'OB', sens:1,  haut:p.h, bas:p.l, i:i-1});
+    if(!hauss && p.c > p.o) z.push({type:'OB', sens:-1, haut:p.h, bas:p.l, i:i-1});
+  }
+  return z;
+}
+function detecterBPR(f){
+  const z = [];
+  for(let a=0;a<f.length;a++) for(let c=a+1;c<f.length;c++){
+    const A = f[a], B = f[c];
+    if(A.sens === B.sens) continue;
+    const haut = Math.min(A.haut,B.haut), bas = Math.max(A.bas,B.bas);
+    if(haut > bas) z.push({type:'BPR', sens:B.sens, haut, bas, i:Math.max(A.i,B.i)});
+  }
+  return z;
+}
+function calculerFibo(b){
+  const n = b.slice(-60);
+  let iH = 0, iL = 0;
+  n.forEach((x,k) => { if(x.h > n[iH].h) iH = k; if(x.l < n[iL].l) iL = k; });
+  const haut = n[iH].h, bas = n[iL].l, hauss = iL < iH, niv = {};
+  [0.5,0.618,0.705,0.79].forEach(r => { niv[r] = hauss ? haut-(haut-bas)*r : bas+(haut-bas)*r; });
+  return { haut, bas, hauss, niv };
+}
+function construireIdees(zones, prix, fibo){
+  const idees = [], marge = (fibo.haut - fibo.bas) * 0.02;
+  zones.slice(-6).forEach(z => {
+    const entree = (z.haut + z.bas) / 2;
+    const stop = z.sens>0 ? z.bas - marge : z.haut + marge;
+    const risque = Math.abs(entree - stop);
+    if(risque <= 0) return;
+    const bonCote = z.sens>0 ? entree <= prix : entree >= prix;
+    if(!bonCote && jour.decal === 0) return;
+    const s = z.sens>0 ? 1 : -1;
+    idees.push({ ...z, entree, stop, cible2:entree+s*2*risque, cible3:entree+s*3*risque });
+  });
+  return idees;
+}
+
+// ====== DESSIN ======
+function dessiner(){
+  const dpr = window.devicePixelRatio || 1;
+  cv.width = cv.clientWidth * dpr; cv.height = cv.clientHeight * dpr;
+  cx.setTransform(dpr,0,0,dpr,0,0);
+  const W = cv.clientWidth, H = cv.clientHeight;
+  cx.clearRect(0,0,W,H);
+  const tous = etat.bougies;
+  if(tous.length < 5) return;
+  vue.decal = Math.max(0, Math.min(vue.decal, tous.length - 20));
+  const fin = tous.length - vue.decal;
+  const debut = Math.max(0, fin - vue.nb);
+  const b = tous.slice(debut, fin);
+  if(b.length < 5) return;
+  const hi = Math.max(...b.map(x => x.h)), lo = Math.min(...b.map(x => x.l));
+  const centre = (hi+lo)/2 + vue.vo*(hi-lo), demi = (hi-lo)/2*1.08/vue.vz;
+  const max = centre+demi, min = centre-demi, marge = 52;
+  const pas = (W-marge-70)/b.length;
+  const px = i => marge + (i-debut+0.5)*pas;
+  const py = v => H - ((v-min)/(max-min))*H;
+
+  (vue.zones === false ? [] : etat.zones).forEach(z => {
+    const i0 = tous.findIndex(x => x.t >= z.t);
+    if(i0 < 0 || i0 >= fin) return;
+    let i1 = tous.length-1;
+    for(let k=i0+2;k<tous.length;k++){
+      if((z.sens>0 && tous[k].c < z.bas) || (z.sens<0 && tous[k].c > z.haut)){ i1 = k; break; }
+    }
+    if(i1 < debut) return;
+    const xa = Math.max(marge, px(i0)-pas/2), xb = Math.min(W, px(Math.min(i1,fin-1))+pas/2);
+    cx.fillStyle = z.type==='BPR' ? 'rgba(245,197,66,0.35)' : z.type==='OB' ? (z.sens>0 ? 'rgba(46,204,113,0.3)' : 'rgba(255,92,92,0.3)') : (z.sens>0 ? 'rgba(77,163,255,0.3)' : 'rgba(255,140,90,0.3)');
+    cx.fillRect(xa, py(z.haut), Math.max(4,xb-xa), Math.max(2,py(z.bas)-py(z.haut)));
+    if(i0 >= debut){
+      cx.fillStyle = '#fff'; cx.font = 'bold 10px sans-serif';
+      cx.fillText(z.type + (z.sens>0 ? ' ↑ ' : ' ↓ ') + hc(z.t), xa+2, py(z.haut)-3);
+    }
+  });
+
+  const lg = Math.max(2, pas*0.6);
+  b.forEach((x,k) => {
+    const X = px(debut+k);
+    cx.strokeStyle = cx.fillStyle = x.c >= x.o ? '#2ecc71' : '#ff5c5c';
+    cx.beginPath(); cx.moveTo(X,py(x.h)); cx.lineTo(X,py(x.l)); cx.stroke();
+    cx.fillRect(X-lg/2, Math.min(py(x.o),py(x.c)), lg, Math.max(1,Math.abs(py(x.o)-py(x.c))));
+  });
+
+  if(etat.fibo){
+    cx.setLineDash([4,4]); cx.strokeStyle = 'rgba(230,235,245,0.45)'; cx.fillStyle = '#e6ebf5'; cx.font = '10px sans-serif';
+    Object.entries(etat.fibo.niv).forEach(([r,v]) => {
+      cx.beginPath(); cx.moveTo(marge,py(v)); cx.lineTo(W,py(v)); cx.stroke();
+      cx.fillText(r + ' ' + fmt(v), 2, py(v)-2);
+    });
+    cx.setLineDash([]);
+  }
+
+  cx.fillStyle = '#8fa0c4'; cx.font = '10px sans-serif';
+  for(let k=0;k<=4;k++){ const v = min+(max-min)*k/4; cx.fillText(fmt(v), W-62, py(v)-2); }
+  const dernier = tous[tous.length-1];
+  cx.strokeStyle = '#f5c542'; cx.setLineDash([2,3]);
+  cx.beginPath(); cx.moveTo(marge,py(dernier.c)); cx.lineTo(W,py(dernier.c)); cx.stroke();
+  cx.setLineDash([]);
+  cx.fillStyle = '#f5c542'; cx.font = 'bold 11px sans-serif';
+  cx.fillText(fmt(dernier.c), W-62, py(dernier.c)-3);
+  cx.fillStyle = '#8fa0c4'; cx.font = '10px sans-serif';
+  for(let k=0;k<b.length;k+=Math.max(1,Math.floor(b.length/4))) cx.fillText(hc(b[k].t), px(debut+k)-22, H-3);
+}
+
+// ====== IDEES, STATUTS, CONFIRMATION ======
+function afficherIdees(){
+  const el = $('idees');
+  if(!etat.idees.length){ el.innerHTML = '<span class="petit">Aucune zone propre pour le moment.</span>'; return; }
+  const tous = etat.bougies, der = tous.length - 1;
+  el.innerHTML = etat.idees.map(z => {
+    const achat = z.sens > 0;
+    let statut = 'En attente : pas encore touchée', couleur = '#2ecc71';
+    let entree = z.entree, c2 = z.cible2, c3 = z.cible3, lib = 'Entrée';
+    const i0 = Math.max(0, tous.findIndex(x => x.t >= z.t));
+    let touche = -1, confK = -1;
+    for(let k=i0+2;k<=der;k++){
+      const x = tous[k];
+      if((achat && x.c < z.bas) || (!achat && x.c > z.haut)){
+        statut = 'INVALIDÉE à ' + hh(x.t) + ' : ne plus entrer'; couleur = '#ff5c5c'; break;
+      }
+      if(touche < 0 && x.l <= z.haut && x.h >= z.bas){
+        touche = k; statut = 'Touchée à ' + hh(x.t) + ' : pas de confirmation'; couleur = '#f5a623';
+      }
+      if(touche >= 0 && confK < 0){
+        const prec = tous.slice(Math.max(0,k-3), k);
+        if(prec.length){
+          const h3 = Math.max(...prec.map(p => p.h)), b3 = Math.min(...prec.map(p => p.l));
+          const conf = achat ? (x.c > x.o && x.c > h3) : (x.c < x.o && x.c < b3);
+          const r = Math.abs(x.c - z.stop);
+          if(conf && r > 0){
+            confK = k; entree = x.c; lib = 'Entrée (confirmation)';
+            const s = achat ? 1 : -1;
+            c2 = x.c + s*2*r; c3 = x.c + s*3*r;
+            const fr = (der - k) <= 2;
+            statut = fr ? 'CONFIRMÉE à ' + hh(x.t) + ' : ' + (achat ? 'achat' : 'vente') + ' possible' : 'Confirmée à ' + hh(x.t) + ' : probablement déjà partie';
+            couleur = fr ? '#00e676' : '#7f8cff';
+          }
+        }
+      }
+    }
+    return '<div class="idee" style="border-color:' + couleur + '">' +
+      '<b>' + (achat ? 'ACHAT' : 'VENTE') + ' : ' + z.type + '</b><br>' +
+      'Formée : ' + hh(z.t) + '<br>' +
+      '<b style="color:' + couleur + '">' + statut + '</b><br>' +
+      'Zone : ' + fmt(z.bas) + ' - ' + fmt(z.haut) + '<br>' +
+      lib + ' : ' + fmt(entree) + '<br>' +
+      'Stop : ' + fmt(z.stop) + '<br>' +
+      'Objectif 2R : ' + fmt(c2) + '<br>' +
+      'Objectif 3R : ' + fmt(c3) + '</div>';
+  }).join('');
+}
+
+// ====== ALERTES ======
+const dejaAlerte = new Set();
+function verifierAlertes(prix){
+  etat.idees.forEach(z => {
+    const cle = etat.symbole + z.type + z.sens + z.haut.toFixed(4);
+    if(prix <= z.haut && prix >= z.bas && !dejaAlerte.has(cle)){
+      dejaAlerte.add(cle);
+      const a = $('alerte');
+      a.textContent = etat.symbole + ' : le prix est dans une zone ' + z.type + (z.sens>0 ? ' d\'achat' : ' de vente');
+      a.style.display = 'block';
+      if(navigator.vibrate) navigator.vibrate([300,150,300]);
+      try{
+        const ac = new (window.AudioContext || window.webkitAudioContext)();
+        const o = ac.createOscillator(); o.frequency.value = 880;
+        o.connect(ac.destination); o.start(); o.stop(ac.currentTime+0.4);
+      }catch(e){}
+      setTimeout(() => { a.style.display = 'none'; }, 15000);
+    }
+  });
+}
+
+// ====== RISQUE ======
+function calculerRisque(){
+  const cap = parseFloat($('capital').value) || 0, pct = parseFloat($('risque').value) || 0;
+  let txt = 'Montant risqué par trade : ' + (cap*pct/100).toFixed(2) + ' $.';
+  const z = etat.idees[0];
+  if(z) txt += ' Distance du stop de la première idée : ' + fmt(Math.abs(z.entree - z.stop)) + '. Taille de position = montant risqué divisé par la valeur du stop en dollars sur ton courtier (vérifie la taille de contrat XM avant de poser ton ordre).';
+  $('calcRisque').textContent = txt;
+}
+async function zonesHTF(){
+  const sortie = [];
+  for(const [tf, nom] of [[240,'H4'],[1440,'D1']]){
+    if(tf <= etat.tf) continue;
+    try{
+      const b = await chargerBougies(etat.symbole, tf);
+      let z = detecterFVG(b).concat(detecterOB(b));
+      z = z.concat(detecterBPR(z.filter(x => x.type === 'FVG')));
+      z = z.filter(x => estIntacte(x, b)).slice(-6);
+      z.forEach(x => sortie.push({ ...x, t: b[x.i].t, nom }));
+    }catch(e){}
+  }
+  return sortie;
+}
+$('zoff').onclick = () => { vue.zones = false; $('zon').classList.remove('actif'); $('zoff').classList.add('actif'); dessiner(); };
+$('zon').onclick = () => { vue.zones = true; $('zoff').classList.remove('actif'); $('zon').classList.add('actif'); dessiner(); };
+// ====== CHARGEMENT PRINCIPAL ======
+async function actualiser(){
+  try{
+    const h1 = await chargerBougies(etat.symbole, 60);
+    let zones = detecterFVG(h1).concat(detecterOB(h1));
+    zones = zones.concat(detecterBPR(zones.filter(z => z.type === 'FVG')));
+    zones = zones.filter(z => estIntacte(z, h1)).map(z => ({ ...z, t: h1[z.i].t }));
+    zones = zones.filter(z => memeJour(z.t));
+    zones = zones.concat(await zonesHTF());
+    zones = zones.filter(z => filtre.type === 'TOUT' || z.type === filtre.type);
+    etat.bougies = (etat.tf === 60) ? h1 : await chargerBougies(etat.symbole, etat.tf);
+    etat.zones = zones.slice(-14);
+    const prix = etat.bougies[etat.bougies.length-1].c;
+    etat.fibo = calculerFibo(h1);
+    etat.idees = construireIdees(etat.zones, prix, etat.fibo);
+    $('prix').textContent = fmt(prix);
+    dessiner(); afficherIdees(); calculerRisque(); verifierAlertes(prix);
+  }catch(e){
+    $('idees').innerHTML = '<span class="petit">Erreur : ' + e.message + '</span>';
+  }
+}
+
+// ====== BOUTONS ET GESTES ======
+$('symbole').onchange = e => { etat.symbole = e.target.value; dejaAlerte.clear(); actualiser(); };
+document.querySelectorAll('[data-tf]').forEach(b => b.onclick = () => {
+  etat.tf = +b.dataset.tf;
+  document.querySelectorAll('[data-tf]').forEach(x => x.classList.toggle('actif', x === b));
+  actualiser();
+});
+document.querySelectorAll('[data-f]').forEach(b => b.onclick = () => {
+  filtre.type = b.dataset.f;
+  document.querySelectorAll('[data-f]').forEach(x => x.classList.toggle('actif', x === b));
+  actualiser();
+});
+async function aller(n){
+  jour.decal = Math.max(0, Math.min(19, jour.decal + n));
+  const d = new Date(); d.setDate(d.getDate() - jour.decal);
+  $('jl').textContent = jour.decal === 0 ? "Aujourd'hui" : d.toLocaleDateString('fr-FR',{weekday:'short',day:'2-digit',month:'2-digit'});
+  await actualiser();
+  const fin = new Date(); fin.setHours(24,0,0,0); fin.setDate(fin.getDate() - jour.decal);
+  let idx = etat.bougies.length - 1;
+  while(idx > 0 && etat.bougies[idx].t >= fin.getTime()) idx--;
+  vue.decal = etat.bougies.length - 1 - idx;
+  dessiner();
+}
+$('jm').onclick = () => aller(1);
+$('jp').onclick = () => aller(-1);
+$('zp').onclick = () => { vue.nb = Math.max(15, Math.round(vue.nb*0.7)); dessiner(); };
+$('zm').onclick = () => { vue.nb = Math.min(300, Math.round(vue.nb*1.4)); dessiner(); };
+$('zr').onclick = () => { vue.decal = 0; dessiner(); };
+$('pp').onclick = () => { vue.vz = Math.min(8, vue.vz*1.4); dessiner(); };
+$('pm').onclick = () => { vue.vz = Math.max(0.3, vue.vz/1.4); dessiner(); };
+$('ph').onclick = () => { vue.vo += 0.15; dessiner(); };
+$('pb').onclick = () => { vue.vo -= 0.15; dessiner(); };
+$('pa').onclick = () => { vue.vz = 1; vue.vo = 0; dessiner(); };
+$('capital').oninput = calculerRisque;
+$('risque').oninput = calculerRisque;
+window.addEventListener('resize', dessiner);
+
+(function(){
+  cv.style.touchAction = 'none';
+  let dx0 = 0, dy0 = 0, nb0 = 80, vz0 = 1, x0 = null, dec0 = 0, deux = false;
+  const d = t => [Math.max(30, Math.abs(t[0].clientX - t[1].clientX)), Math.max(30, Math.abs(t[0].clientY - t[1].clientY))];
+  cv.addEventListener('touchstart', e => {
+    if(e.touches.length === 2){ [dx0,dy0] = d(e.touches); nb0 = vue.nb; vz0 = vue.vz; x0 = null; deux = true; }
+    else if(e.touches.length === 1){ x0 = e.touches[0].clientX; dec0 = vue.decal; deux = false; }
+  }, {passive:true});
+  cv.addEventListener('touchmove', e => {
+    if(e.touches.length === 2 && deux){
+      const [dx,dy] = d(e.touches);
+      vue.nb = Math.round(Math.min(300, Math.max(15, nb0*dx0/dx)));
+      vue.vz = Math.min(8, Math.max(0.3, vz0*dy/dy0));
+    } else if(e.touches.length === 1 && x0 !== null){
+      vue.decal = Math.max(0, Math.round(dec0 + (e.touches[0].clientX - x0) / (cv.clientWidth/vue.nb)));
+    }
+    dessiner();
+  }, {passive:true});
+  cv.addEventListener('touchend', () => { x0 = null; deux = false; }, {passive:true});
+})();
+
+actualiser();
+setInterval(actualiser, 60000);
+</script>
+</body>
+</html>
