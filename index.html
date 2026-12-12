@@ -912,7 +912,7 @@ $('sortir').onclick = () => demander(t('qdec'), deconnecter);
     try{
       const r = await fetch(adresse(), { method:'POST', body:JSON.stringify({ action, alarme }) });
       if((await r.text()) !== 'ok') throw new Error();
-      toast(action === 'ajouter' ? '✔ Alarme envoyée au programme' : '✔ Alarme retirée du programme');
+      toast(action === 'ajouter' ? '✔ Alarme envoyée au programme' : '✔ Alarme ajoutée du programme');
     }catch(e){ toast('⚠️ Échec : programme non joint'); }
   }
 
