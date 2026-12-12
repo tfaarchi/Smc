@@ -875,7 +875,7 @@ $('sortir').onclick = () => demander(t('qdec'), deconnecter);
       b.classList.toggle('actif', active);
       b.onclick = () => {
         if(active) alarmes = alarmes.filter(a => a.id !== id);
-        else alarmes.push({ id, sym:etat.symbole, type:z.type, haut:z.haut, bas:z.bas, depuis:Date.now() });
+                else alarmes.push({ id, sym:etat.symbole, type:z.type, haut:z.haut, bas:z.bas, sens:z.sens, t:z.t, tf:etat.tf, depuis:Date.now() });
         ecrire('smcAlarmes', alarmes); preparer(); afficherIdees();
       };
       el.appendChild(b);
@@ -889,7 +889,7 @@ $('sortir').onclick = () => demander(t('qdec'), deconnecter);
       try{
         const b = await chargerBougies(sym, 5), prix = b[b.length-1].c;
         alarmes.filter(a => a.sym === sym).forEach(a => {
-          const atteint = (prix <= a.haut && prix >= a.bas) || b.some(x => x.t >= a.depuis && x.l <= a.haut && x.h >= a.bas);
+                    const atteint = !!(window.smcOui && window.smcOui[a.id]);
           if(!atteint) return;
           alarmes = alarmes.filter(x => x.id !== a.id);
           ecrire('smcAlarmes', alarmes);
@@ -937,6 +937,31 @@ $('sortir').onclick = () => demander(t('qdec'), deconnecter);
     for(const a of liste()) await envoyer('ajouter', a);
   };
 })();
+  /* ===== Confirmation d'entrée ===== */
+window.smcOui = {};
+setInterval(async () => {
+  let liste = [];
+  try{ liste = JSON.parse(localStorage.getItem('smcAlarmes')) || []; }catch(e){}
+  for(const a of liste){
+    if(!a.tf) continue;
+    try{
+      const b = await chargerBougies(a.sym, a.tf), achat = a.sens > 0, duree = a.tf*60000;
+      let touche = false;
+      for(let k=3;k<b.length;k++){
+        const x = b[k];
+        if(x.t < a.t + 7200000 || x.t + duree > Date.now()) continue;
+        if(achat ? x.c < a.bas : x.c > a.haut) break;
+        if(x.l <= a.haut && x.h >= a.bas) touche = true;
+        if(!touche) continue;
+        const p = b.slice(k-3,k);
+        if(achat ? x.c > x.o && x.c > Math.max(...p.map(q => q.h)) : x.c < x.o && x.c < Math.min(...p.map(q => q.l))){
+          if(x.t + duree >= a.depuis) window.smcOui[a.id] = true;
+          break;
+        }
+      }
+    }catch(e){}
+  }
+}, 15000);
   async function actualiser(){
   try{
     const h1 = await chargerBougies(etat.symbole, 60);
