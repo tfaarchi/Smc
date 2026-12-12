@@ -776,6 +776,15 @@ $('sd').dataset.i = 'sup1';
 $('mx').dataset.i = 'supt';
 $('sd').textContent = t('sup1');
 $('mx').textContent = t('supt');
+  /* ===== Confirmation de déconnexion ===== */
+Object.entries({
+  fr:'Veux-tu vraiment te déconnecter ?', en:'Do you really want to log out?',
+  es:'¿Seguro que quieres cerrar sesión?', ar:'هل تريد حقًا تسجيل الخروج؟',
+  pt:'Quer mesmo sair?', zh:'确定要退出登录吗?', ru:'Вы действительно хотите выйти?',
+  de:'Möchtest du dich wirklich abmelden?', hi:'क्या आप सच में लॉग आउट करना चाहते हैं?'
+}).forEach(([l,q]) => { T[l].qdec = q; });
+const deconnecter = $('sortir').onclick;
+$('sortir').onclick = () => demander(t('qdec'), deconnecter);
 async function actualiser(){
   try{
     const h1 = await chargerBougies(etat.symbole, 60);
