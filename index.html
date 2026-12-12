@@ -25,6 +25,12 @@ button.actif{background:var(--bleu);color:#04121f;font-weight:600}
 </head>
 <body>
 <div id="alerte"></div>
+  <div id="porte" style="display:none;position:fixed;inset:0;background:#0b1220;z-index:99;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:20px;text-align:center">
+  <h2 id="pt" style="margin:0">Connexion</h2>
+  <input id="pm1" type="password" placeholder="Mot de passe" style="width:100%;max-width:300px;padding:12px;font-size:16px;border-radius:8px;border:1px solid #2c3a5e;background:#141c2e;color:#e6ebf5">
+  <button id="pb1">Se connecter</button>
+  <div id="pe" class="petit"></div>
+</div>
 <div id="porte" style="display:none;position:fixed;inset:0;background:#0b1220;z-index:99;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:20px;text-align:center">
   <select id="langueP">
     <option value="fr">🌐 Français</option><option value="en">🌐 English</option>
@@ -37,7 +43,7 @@ button.actif{background:var(--bleu);color:#04121f;font-weight:600}
 </div>
 <header>
   <div class="rangee">
-    <select id="langue">
+    <select id="langue" style="display:none">
       <option value="fr">🌐 Français</option><option value="en">🌐 English</option>
       <option value="es">🌐 Español</option><option value="ar">🌐 العربية</option>
     </select>
@@ -79,6 +85,7 @@ button.actif{background:var(--bleu);color:#04121f;font-weight:600}
   <div id="calcRisque" class="petit" style="margin-top:6px"></div>
 </div>
 <p class="petit" style="padding:0 12px 20px" data-i="dis"></p>
+  <div class="barre"><button id="sortir">🔒</button></div>
 
 <script>
 const $ = id => document.getElementById(id);
@@ -370,6 +377,7 @@ $('pa').onclick = () => { vue.vz = 1; vue.vo = 0; dessiner(); };
 $('capital').oninput = calculerRisque;
 $('risque').oninput = calculerRisque;
 window.addEventListener('resize', dessiner);
+  $('sortir').onclick = () => { try{ localStorage.removeItem('smcOk'); }catch(e){} location.reload(); };
 
 (function(){
   cv.style.touchAction = 'none';
