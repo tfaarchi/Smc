@@ -25,6 +25,8 @@ button.actif{background:var(--bleu);color:#04121f;font-weight:600}
 </head>
 <body>
 <div id="alerte"></div>
+  <div id="toast" style="display:none;position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#00e676;color:#04121f;padding:12px 18px;border-radius:10px;font-weight:700;z-index:120;text-align:center"></div>
+  <div id="dlg" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:130;align-items:center;justify-content:center;padding:20px"><div style="background:#141c2e;border:1px solid #2c3a5e;border-radius:12px;padding:18px;max-width:320px;width:100%;text-align:center"><p id="dlgT" style="margin:0 0 14px;font-size:16px"></p><div class="rangee" style="justify-content:center"><button id="dlgO"></button><button id="dlgN"></button></div></div></div>
 <div id="porte" style="display:none;position:fixed;inset:0;background:#0b1220;z-index:99;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:20px;text-align:center">
   <select id="langueP" style="position:absolute;top:14px;right:14px">
     <option value="fr">🌐 Français</option><option value="en">🌐 English</option>
@@ -48,6 +50,10 @@ button.actif{background:var(--bleu);color:#04121f;font-weight:600}
       <option value="XAUUSD" data-i="or"></option>
       <option value="EURUSD">EUR/USD</option>
       <option value="GBPUSD">GBP/USD</option>
+      <option value="AUDUSD">AUD/USD</option><option value="XAUTUSD">Tether Gold XAUT</option>
+<option value="BTCUSD">Bitcoin BTC</option><option value="ETHUSD">Ethereum ETH</option><option value="BNBUSD">BNB</option>
+<option value="SOLUSD">Solana SOL</option><option value="XRPUSD">XRP</option><option value="ADAUSD">Cardano ADA</option>
+<option value="DOGEUSD">Dogecoin DOGE</option><option value="LTCUSD">Litecoin LTC</option>
     </select>
     <span id="prix">--</span>
     <button id="sortir" data-i="dec"></button>
@@ -84,6 +90,7 @@ button.actif{background:var(--bleu);color:#04121f;font-weight:600}
   <div id="calcRisque" class="petit" style="margin-top:6px"></div>
 </div>
 <p class="petit" style="padding:0 12px 20px" data-i="dis"></p>
+  <div class="carte"><h3 data-i="jt"></h3><div id="journal"></div></div>
 
 <script>
 const $ = id => document.getElementById(id);
@@ -120,7 +127,7 @@ const t = k => T[L][k] || T.fr[k] || k;
 const BINANCE = { XAUUSD:'PAXGUSDT', EURUSD:'EURUSDT', GBPUSD:'GBPUSDT' };
 const BINTF = { 5:'5m', 15:'15m', 30:'30m', 60:'1h', 120:'2h', 240:'4h', 1440:'1d' };
 const etat = { symbole:'XAUUSD', tf:60, bougies:[], zones:[], idees:[], fibo:null };
-const vue = { nb:80, decal:0, vz:1, vo:0 };
+const vue = { nb:80, decal:-20, vz:1, vo:0 };
 const jour = { decal:0 };
 const filtre = { type:'TOUT' };
 const cv = $('graph'), cx = cv.getContext('2d');
@@ -207,13 +214,13 @@ function dessiner(){
   cx.clearRect(0,0,W,H);
   const tous = etat.bougies;
   if(tous.length < 5) return;
-  vue.decal = Math.max(0, Math.min(vue.decal, tous.length - 20));
+  vue.decal = Math.max(-Math.round(vue.nb*0.7), Math.min(vue.decal, tous.length - 20));
   const fin = tous.length - vue.decal, debut = Math.max(0, fin - vue.nb);
   const b = tous.slice(debut, fin);
   if(b.length < 5) return;
   const hi = Math.max(...b.map(x => x.h)), lo = Math.min(...b.map(x => x.l));
   const centre = (hi+lo)/2 + vue.vo*(hi-lo), demi = (hi-lo)/2*1.08/vue.vz;
-  const max = centre+demi, min = centre-demi, marge = 52, pas = (W-marge-70)/b.length;
+  const max = centre+demi, min = centre-demi, marge = 52, pas = (W-marge-70)/vue.nb;
   const px = i => marge + (i-debut+0.5)*pas;
   const py = v => H - ((v-min)/(max-min))*H;
   (vue.zones === false ? [] : etat.zones).forEach(z => {
@@ -283,7 +290,7 @@ function afficherIdees(){
     return '<div class="idee" style="border-color:' + couleur + '"><b>' + (achat ? t('buy') : t('sell')) + ' : ' + z.type + '</b><br>' +
       t('forme') + ' : ' + hh(z.t) + '<br><b style="color:' + couleur + '">' + statut + '</b><br>' +
       t('zone') + ' : ' + fmt(z.bas) + ' - ' + fmt(z.haut) + '<br>' + lib + ' : ' + fmt(entree) + '<br>' +
-      t('stp') + ' : ' + fmt(z.stop) + '<br>' + t('o2') + ' : ' + fmt(c2) + '<br>' + t('o3') + ' : ' + fmt(c3) + '</div>';
+      t('stp') + ' : ' + fmt(z.stop) + '<br>' + t('o2') + ' : ' + fmt(c2) + '<br>' + t('o3') + ' : ' + fmt(c3) + '<br><button onclick="prendre(' + z.sens + ',' + entree + ',' + z.stop + ',' + c2 + ',2,\'' + z.type + '\')">' + t('d2') + '</button> <button onclick="prendre(' + z.sens + ',' + entree + ',' + z.stop + ',' + c3 + ',3,\'' + z.type + '\')">' + t('d3') + '</button></div>';
   }).join('');
 }
 
@@ -313,6 +320,462 @@ function calculerRisque(){
   if(z) txt += ' ' + t('rd') + ' : ' + fmt(Math.abs(z.entree - z.stop)) + '. ' + t('rt');
   $('calcRisque').textContent = txt;
 }
+  Object.assign(T.fr, {jt:'Journal (démo)', d2:'Prendre en démo (2R)', d3:'Prendre en démo (3R)', nb:'Trades', gag:'Gagnants', taux:'Réussite', rtot:'Résultat', vid:'Effacer le journal', vid2:'Touche encore pour confirmer', aucun:'Aucune position.', gagne:'GAGNÉ', perdu:'PERDU'});
+  Object.assign(T.en, {jt:'Journal (demo)', d2:'Take in demo (2R)', d3:'Take in demo (3R)', nb:'Trades', gag:'Winners', taux:'Win rate', rtot:'Result', vid:'Clear journal', vid2:'Tap again to confirm', aucun:'No position.', gagne:'WON', perdu:'LOST'});
+Object.assign(T.es, {jt:'Diario (demo)', d2:'Tomar en demo (2R)', d3:'Tomar en demo (3R)', nb:'Operaciones', gag:'Ganadoras', taux:'Acierto', rtot:'Resultado', vid:'Borrar el diario', vid2:'Toca otra vez para confirmar', aucun:'Ninguna posición.', gagne:'GANADA', perdu:'PERDIDA'});
+Object.assign(T.ar, {jt:'السجل (تجريبي)', d2:'تنفيذ تجريبي (2R)', d3:'تنفيذ تجريبي (3R)', nb:'الصفقات', gag:'الرابحة', taux:'نسبة النجاح', rtot:'النتيجة', vid:'مسح السجل', vid2:'اضغط مرة أخرى للتأكيد', aucun:'لا توجد صفقات.', gagne:'ربح', perdu:'خسارة'});
+Object.assign(T.pt, {jt:'Diário (demo)', d2:'Tomar em demo (2R)', d3:'Tomar em demo (3R)', nb:'Operações', gag:'Vencedoras', taux:'Acerto', rtot:'Resultado', vid:'Apagar o diário', vid2:'Toque de novo para confirmar', aucun:'Nenhuma posição.', gagne:'GANHA', perdu:'PERDIDA'});
+Object.assign(T.zh, {jt:'交易日志(模拟)', d2:'模拟开仓(2R)', d3:'模拟开仓(3R)', nb:'交易数', gag:'盈利', taux:'胜率', rtot:'结果', vid:'清空日志', vid2:'再点一次确认', aucun:'暂无持仓。', gagne:'盈利', perdu:'亏损'});
+Object.assign(T.ru, {jt:'Журнал (демо)', d2:'Открыть в демо (2R)', d3:'Открыть в демо (3R)', nb:'Сделки', gag:'Прибыльные', taux:'Успешность', rtot:'Итог', vid:'Очистить журнал', vid2:'Нажмите ещё раз для подтверждения', aucun:'Нет позиций.', gagne:'ПРИБЫЛЬ', perdu:'УБЫТОК'});
+Object.assign(T.de, {jt:'Journal (Demo)', d2:'In Demo eröffnen (2R)', d3:'In Demo eröffnen (3R)', nb:'Trades', gag:'Gewinner', taux:'Trefferquote', rtot:'Ergebnis', vid:'Journal löschen', vid2:'Zum Bestätigen erneut tippen', aucun:'Keine Position.', gagne:'GEWONNEN', perdu:'VERLOREN'});
+Object.assign(T.hi, {jt:'जर्नल (डेमो)', d2:'डेमो में लें (2R)', d3:'डेमो में लें (3R)', nb:'ट्रेड', gag:'जीते', taux:'सफलता दर', rtot:'परिणाम', vid:'जर्नल मिटाएँ', vid2:'पुष्टि के लिए फिर छुएँ', aucun:'कोई पोज़िशन नहीं।', gagne:'जीत', perdu:'हार'});
+function chargerJournal(){ try{ return JSON.parse(localStorage.getItem('smcJournal') || '[]'); }catch(e){ return []; } }
+function sauverJournal(j){ try{ localStorage.setItem('smcJournal', JSON.stringify(j)); }catch(e){} }
+function prendre(sens, entree, stop, cible, rr, type){
+  const j = chargerJournal();
+  j.push({ id:Date.now(), sym:etat.symbole, type, sens, entree, stop, cible, rr, t:Date.now(), etat:'attente' });
+  sauverJournal(j); afficherJournal(); verifierPositions();
+}
+async function verifierPositions(){
+  const j = chargerJournal(); let change = false;
+  const syms = [...new Set(j.filter(p => p.etat !== 'ferme').map(p => p.sym))];
+  for(const s of syms){
+    try{
+      const b = await chargerBougies(s, 5);
+      j.filter(p => p.sym === s && p.etat !== 'ferme').forEach(p => {
+        for(const x of b){
+          if(x.t + 300000 <= p.t) continue;
+          if(p.etat === 'attente'){
+            if(x.l <= p.entree && x.h >= p.entree){ p.etat = 'ouvert'; change = true; }
+            continue;
+          }
+          const stopTouche = p.sens > 0 ? x.l <= p.stop : x.h >= p.stop;
+          const cibleTouchee = p.sens > 0 ? x.h >= p.cible : x.l <= p.cible;
+          if(stopTouche){ p.etat = 'ferme'; p.res = -1; change = true; break; }
+          if(cibleTouchee){ p.etat = 'ferme'; p.res = p.rr; change = true; break; }
+        }
+      });
+    }catch(e){}
+  }
+  if(change) sauverJournal(j);
+  afficherJournal();
+}
+let vider = false;
+function afficherJournal(){
+  const j = chargerJournal(), f = j.filter(p => p.etat === 'ferme');
+  const g = f.filter(p => p.res > 0), tot = f.reduce((a,p) => a + p.res, 0);
+  const ligne = p => (p.sens > 0 ? t('buy') : t('sell')) + ' ' + p.sym + ' ' + p.type + ' · ' + hh(p.t) + ' · ' +
+    (p.etat === 'ferme' ? (p.res > 0 ? t('gagne') + ' +' + p.res + 'R' : t('perdu') + ' -1R') : (p.etat === 'ouvert' ? '▶' : '⏳') + ' @ ' + fmt(p.entree));
+  $('journal').innerHTML = '<div>' + t('nb') + ' : ' + f.length + ' · ' + t('gag') + ' : ' + g.length + ' · ' + t('taux') + ' : ' + (f.length ? Math.round(100*g.length/f.length) : 0) + '% · ' + t('rtot') + ' : ' + (tot >= 0 ? '+' : '') + tot + 'R</div>' +
+    (j.length ? j.slice().reverse().slice(0,30).map(p => '<div class="petit" style="padding:3px 0">' + ligne(p) + '</div>').join('') : '<div class="petit">' + t('aucun') + '</div>') +
+    '<button id="vide" style="margin-top:8px">' + (vider ? t('vid2') : t('vid')) + '</button>';
+  $('vide').onclick = () => { vider = vider ? (sauverJournal([]), false) : true; afficherJournal(); };
+}
+afficherJournal();
+  Object.assign(BINANCE, {AUDUSD:'AUDUSDT', XAUTUSD:'XAUTUSDT', BTCUSD:'BTCUSDT', ETHUSD:'ETHUSDT', BNBUSD:'BNBUSDT', SOLUSD:'SOLUSDT', XRPUSD:'XRPUSDT', ADAUSD:'ADAUSDT', DOGEUSD:'DOGEUSDT', LTCUSD:'LTCUSDT'});
+Object.assign(T.fr, {ok1:'Position enregistrée', ferm:'Fermer', part:'Fermer 50 %', annul:'Annuler', clos:'Trade fermé', pclos:'Fermeture partielle', annule:'Position annulée'});
+Object.assign(T.en, {ok1:'Position saved', ferm:'Close', part:'Close 50%', annul:'Cancel', clos:'Trade closed', pclos:'Partial close', annule:'Position cancelled'});
+Object.assign(T.es, {ok1:'Posición guardada', ferm:'Cerrar', part:'Cerrar 50 %', annul:'Cancelar', clos:'Operación cerrada', pclos:'Cierre parcial', annule:'Posición cancelada'});
+Object.assign(T.ar, {ok1:'تم حفظ الصفقة', ferm:'إغلاق', part:'إغلاق 50%', annul:'إلغاء', clos:'تم إغلاق الصفقة', pclos:'إغلاق جزئي', annule:'تم إلغاء الصفقة'});
+Object.assign(T.pt, {ok1:'Posição registada', ferm:'Fechar', part:'Fechar 50 %', annul:'Cancelar', clos:'Operação fechada', pclos:'Fecho parcial', annule:'Posição cancelada'});
+Object.assign(T.zh, {ok1:'持仓已记录', ferm:'平仓', part:'平仓50%', annul:'取消', clos:'已平仓', pclos:'部分平仓', annule:'持仓已取消'});
+Object.assign(T.ru, {ok1:'Позиция сохранена', ferm:'Закрыть', part:'Закрыть 50 %', annul:'Отмена', clos:'Сделка закрыта', pclos:'Частичное закрытие', annule:'Позиция отменена'});
+Object.assign(T.de, {ok1:'Position gespeichert', ferm:'Schließen', part:'50 % schließen', annul:'Abbrechen', clos:'Trade geschlossen', pclos:'Teilschließung', annule:'Position abgebrochen'});
+Object.assign(T.hi, {ok1:'पोज़िशन सहेजी गई', ferm:'बंद करें', part:'50% बंद करें', annul:'रद्द करें', clos:'ट्रेड बंद', pclos:'आंशिक बंद', annule:'पोज़िशन रद्द'});
+
+function toast(m){
+  const e = $('toast'); e.textContent = m; e.style.display = 'block';
+  clearTimeout(toast.h); toast.h = setTimeout(() => { e.style.display = 'none'; }, 2500);
+}
+function prendre(sens, entree, stop, cible, rr, type){
+  const j = chargerJournal();
+  j.push({ id:Date.now(), sym:etat.symbole, type, sens, entree, stop, cible, rr, t:Date.now(), etat:'attente', taille:1 });
+  sauverJournal(j); afficherJournal(); verifierPositions(); toast('✔ ' + t('ok1'));
+}
+async function fermerOk(id, part){
+  const j = chargerJournal(), p = j.find(x => x.id === id);
+  if(!p) return;
+  if(p.etat === 'attente'){ sauverJournal(j.filter(x => x.id !== id)); toast(t('annule')); afficherJournal(); return; }
+  let prix;
+  try{ const b = await chargerBougies(p.sym, 5); prix = b[b.length-1].c; }catch(e){ return; }
+  const risque = Math.abs(p.entree - p.stop);
+  const r = (p.sens > 0 ? prix - p.entree : p.entree - prix) / risque;
+  const taille = p.taille || 1;
+  if(part && taille > 0.5){
+    const rp = +(r*0.5).toFixed(2);
+    j.push({ ...p, id:Date.now(), taille:0.5, etat:'ferme', res:rp });
+    p.taille = taille - 0.5;
+    toast(t('pclos') + ' ' + (rp >= 0 ? '+' : '') + rp + 'R');
+  } else {
+    p.etat = 'ferme'; p.res = +(r*taille).toFixed(2);
+    toast(t('clos') + ' ' + (p.res >= 0 ? '+' : '') + p.res + 'R');
+  }
+  sauverJournal(j); afficherJournal();
+}
+async function verifierPositions(){
+  const j = chargerJournal(); let change = false;
+  const syms = [...new Set(j.filter(p => p.etat === 'attente' || p.etat === 'ouvert').map(p => p.sym))];
+  for(const s of syms){
+    try{
+      const b = await chargerBougies(s, 5);
+      j.filter(p => p.sym === s && (p.etat === 'attente' || p.etat === 'ouvert')).forEach(p => {
+        for(const x of b){
+          if(x.t + 300000 <= p.t) continue;
+          if(p.etat === 'attente'){
+            if(x.l <= p.entree && x.h >= p.entree){ p.etat = 'ouvert'; change = true; }
+            continue;
+          }
+          const tl = p.taille || 1;
+          const stopTouche = p.sens > 0 ? x.l <= p.stop : x.h >= p.stop;
+          const cibleTouchee = p.sens > 0 ? x.h >= p.cible : x.l <= p.cible;
+          if(stopTouche){ p.etat = 'ferme'; p.res = -1*tl; change = true; break; }
+          if(cibleTouchee){ p.etat = 'ferme'; p.res = p.rr*tl; change = true; break; }
+        }
+      });
+    }catch(e){}
+  }
+  if(change) sauverJournal(j);
+  afficherJournal();
+}
+function afficherJournal(){
+  const j = chargerJournal(), f = j.filter(p => p.etat === 'ferme');
+  const g = f.filter(p => p.res > 0), tot = f.reduce((a,p) => a + p.res, 0);
+  const ligne = p => (p.sens > 0 ? t('buy') : t('sell')) + ' ' + p.sym + ' ' + p.type + ' · ' + hh(p.t) + ' · ' +
+    (p.etat === 'ferme' ? (p.res > 0 ? t('gagne') : t('perdu')) + ' ' + (p.res > 0 ? '+' : '') + p.res + 'R' : (p.etat === 'ouvert' ? '▶' : '⏳') + ' @ ' + fmt(p.entree) + ' ×' + (p.taille || 1)) +
+    (p.etat === 'ouvert' ? ' <button onclick="fermer(' + p.id + ',false)">' + t('ferm') + '</button> <button onclick="fermer(' + p.id + ',true)">' + t('part') + '</button>' : p.etat === 'attente' ? ' <button onclick="fermer(' + p.id + ',false)">' + t('annul') + '</button>' : '');
+  $('journal').innerHTML = '<div>' + t('nb') + ' : ' + f.length + ' · ' + t('gag') + ' : ' + g.length + ' · ' + t('taux') + ' : ' + (f.length ? Math.round(100*g.length/f.length) : 0) + '% · ' + t('rtot') + ' : ' + (tot >= 0 ? '+' : '') + tot.toFixed(2) + 'R</div>' +
+    (j.length ? j.slice().reverse().slice(0,30).map(p => '<div class="petit" style="padding:3px 0">' + ligne(p) + '</div>').join('') : '<div class="petit">' + t('aucun') + '</div>') +
+    '<button id="vide" style="margin-top:8px">' + (vider ? t('vid2') : t('vid')) + '</button>';
+  $('vide').onclick = () => { vider = vider ? (sauverJournal([]), false) : true; afficherJournal(); };
+}
+afficherJournal();
+  Object.assign(T.fr, {ok1:'Position {r} enregistrée', q1:'Fermer cette position ?', q2:'Fermer 50 % de cette position ?', q3:'Annuler cette position en attente ?', oui:'Oui', non:'Non'});
+Object.assign(T.en, {ok1:'Position {r} saved', q1:'Close this position?', q2:'Close 50% of this position?', q3:'Cancel this pending position?', oui:'Yes', non:'No'});
+Object.assign(T.es, {ok1:'Posición {r} guardada', q1:'¿Cerrar esta posición?', q2:'¿Cerrar el 50 % de esta posición?', q3:'¿Cancelar esta posición pendiente?', oui:'Sí', non:'No'});
+Object.assign(T.ar, {ok1:'تم حفظ صفقة {r}', q1:'هل تريد إغلاق هذه الصفقة؟', q2:'هل تريد إغلاق 50% من هذه الصفقة؟', q3:'هل تريد إلغاء هذه الصفقة المعلّقة؟', oui:'نعم', non:'لا'});
+Object.assign(T.pt, {ok1:'Posição {r} registada', q1:'Fechar esta posição?', q2:'Fechar 50 % desta posição?', q3:'Cancelar esta posição pendente?', oui:'Sim', non:'Não'});
+Object.assign(T.zh, {ok1:'{r} 持仓已记录', q1:'确定平仓吗?', q2:'确定平掉50%仓位吗?', q3:'确定取消这个挂单吗?', oui:'是', non:'否'});
+Object.assign(T.ru, {ok1:'Позиция {r} сохранена', q1:'Закрыть эту позицию?', q2:'Закрыть 50 % этой позиции?', q3:'Отменить эту отложенную позицию?', oui:'Да', non:'Нет'});
+Object.assign(T.de, {ok1:'Position {r} gespeichert', q1:'Diese Position schließen?', q2:'50 % dieser Position schließen?', q3:'Diese wartende Position abbrechen?', oui:'Ja', non:'Nein'});
+Object.assign(T.hi, {ok1:'{r} पोज़िशन सहेजी गई', q1:'क्या यह पोज़िशन बंद करें?', q2:'क्या इस पोज़िशन का 50% बंद करें?', q3:'क्या यह प्रतीक्षारत पोज़िशन रद्द करें?', oui:'हाँ', non:'नहीं'});
+
+function demander(msg, action){
+  $('dlgT').textContent = msg;
+  $('dlgO').textContent = t('oui'); $('dlgN').textContent = t('non');
+  $('dlg').style.display = 'flex';
+  $('dlgO').onclick = () => { $('dlg').style.display = 'none'; action(); };
+  $('dlgN').onclick = () => { $('dlg').style.display = 'none'; };
+}
+function fermer(id, part){
+  const p = chargerJournal().find(x => x.id === id);
+  if(!p) return;
+  const q = p.etat === 'attente' ? t('q3') : part ? t('q2') : t('q1');
+  demander(q, () => fermerOk(id, part));
+}
+function prendre(sens, entree, stop, cible, rr, type){
+  const j = chargerJournal();
+  j.push({ id:Date.now(), sym:etat.symbole, type, sens, entree, stop, cible, rr, t:Date.now(), etat:'attente', taille:1 });
+  sauverJournal(j); afficherJournal(); verifierPositions();
+  toast('✔ ' + t('ok1').replace('{r}', rr + 'R'));
+}
+  Object.assign(T.fr, {q4:'Effacer tous les dessins de cette paire ?'});
+Object.assign(T.en, {q4:'Erase all drawings on this pair?'});
+Object.assign(T.es, {q4:'¿Borrar todos los dibujos de este par?'});
+Object.assign(T.ar, {q4:'هل تريد مسح كل الرسومات على هذا الزوج؟'});
+Object.assign(T.pt, {q4:'Apagar todos os desenhos deste par?'});
+Object.assign(T.zh, {q4:'确定清除此交易对的所有绘图吗?'});
+Object.assign(T.ru, {q4:'Стереть все рисунки на этой паре?'});
+Object.assign(T.de, {q4:'Alle Zeichnungen dieses Paars löschen?'});
+Object.assign(T.hi, {q4:'क्या इस जोड़ी के सभी चित्र मिटाएँ?'});
+
+const dessin = { mode:null, notes:[], cur:null };
+try{ dessin.notes = JSON.parse(localStorage.getItem('smcNotes') || '[]'); }catch(e){}
+function sauverNotes(){ try{ localStorage.setItem('smcNotes', JSON.stringify(dessin.notes)); }catch(e){} }
+function geo(){
+  const W = cv.clientWidth, H = cv.clientHeight, tous = etat.bougies;
+  const fin = tous.length - vue.decal, debut = Math.max(0, fin - vue.nb);
+  const b = tous.slice(debut, fin);
+  const hi = Math.max(...b.map(x => x.h)), lo = Math.min(...b.map(x => x.l));
+  const centre = (hi+lo)/2 + vue.vo*(hi-lo), demi = (hi-lo)/2*1.08/vue.vz;
+  return { W, H, debut, marge:52, pas:(W-52-70)/vue.nb, min:centre-demi, max:centre+demi, t0:tous[0].t, iv:tous[1].t - tous[0].t };
+}
+function dessinerNotes(){
+  if(etat.bougies.length < 5) return;
+  const g = geo();
+  const X = tt => g.marge + ((tt - g.t0)/g.iv - g.debut + 0.5)*g.pas;
+  const Y = p => g.H - ((p - g.min)/(g.max - g.min))*g.H;
+  cx.save(); cx.strokeStyle = cx.fillStyle = '#ffd54f'; cx.lineWidth = 2; cx.font = 'bold 13px sans-serif';
+  dessin.notes.filter(n => n.sym === etat.symbole).concat(dessin.cur ? [dessin.cur] : []).forEach(n => {
+    if(n.type === 'texte'){ cx.fillText(n.txt, X(n.pts[0].t), Y(n.pts[0].p)); return; }
+    cx.beginPath();
+    n.pts.forEach((q,i) => { if(i) cx.lineTo(X(q.t), Y(q.p)); else cx.moveTo(X(q.t), Y(q.p)); });
+    cx.stroke();
+  });
+  cx.restore();
+}
+const dessinerBase = dessiner;
+dessiner = function(){ dessinerBase(); dessinerNotes(); };
+function ptDe(e){
+  const r = cv.getBoundingClientRect(), g = geo();
+  const x = e.touches[0].clientX - r.left, y = e.touches[0].clientY - r.top;
+  return { t: g.t0 + ((x - g.marge)/g.pas - 0.5 + g.debut)*g.iv, p: g.min + (g.H - y)/g.H*(g.max - g.min) };
+}
+cv.addEventListener('touchstart', e => {
+  if(!dessin.mode || e.touches.length !== 1) return;
+  const q = ptDe(e);
+  if(dessin.mode === 'texte'){
+    const txt = prompt('✎');
+    if(txt){ dessin.notes.push({ sym:etat.symbole, type:'texte', pts:[q], txt }); sauverNotes(); dessiner(); }
+    return;
+  }
+  dessin.cur = { sym:etat.symbole, type:dessin.mode, pts:[q, q] };
+}, {passive:true});
+cv.addEventListener('touchmove', e => {
+  if(!dessin.cur || e.touches.length !== 1) return;
+  const q = ptDe(e);
+  if(dessin.cur.type === 'libre') dessin.cur.pts.push(q); else dessin.cur.pts[1] = q;
+  dessiner();
+}, {passive:true});
+cv.addEventListener('touchend', () => {
+  if(dessin.cur){ dessin.notes.push(dessin.cur); dessin.cur = null; sauverNotes(); dessiner(); }
+}, {passive:true});
+(function(){
+  const barre = document.createElement('div');
+  barre.className = 'rangee barre';
+  barre.innerHTML = '<button id="m0" class="actif">✋</button><button id="m1">✏️</button><button id="m2">📏</button><button id="m3">🔤</button><button id="mu">↶</button><button id="mx">🗑</button>';
+  cv.parentNode.insertBefore(barre, cv.nextSibling);
+  const modes = { m0:null, m1:'libre', m2:'ligne', m3:'texte' };
+  Object.keys(modes).forEach(id => { $(id).onclick = () => {
+    dessin.mode = modes[id];
+    Object.keys(modes).forEach(x => $(x).classList.toggle('actif', x === id));
+  }; });
+  $('mu').onclick = () => {
+    const i = dessin.notes.map(n => n.sym).lastIndexOf(etat.symbole);
+    if(i >= 0){ dessin.notes.splice(i, 1); sauverNotes(); dessiner(); }
+  };
+  $('mx').onclick = () => demander(t('q4'), () => { dessin.notes = dessin.notes.filter(n => n.sym !== etat.symbole); sauverNotes(); dessiner(); });
+})();
+  function dessinerNotes(){
+  if(etat.bougies.length < 5) return;
+  const g = geo(), W = g.W, H = g.H;
+  const X = tt => g.marge + ((tt - g.t0)/g.iv - g.debut + 0.5)*g.pas;
+  const Y = p => H - ((p - g.min)/(g.max - g.min))*H;
+  cx.save(); cx.strokeStyle = cx.fillStyle = '#ffd54f'; cx.lineWidth = 2; cx.font = 'bold 12px sans-serif';
+  dessin.notes.filter(n => n.sym === etat.symbole).concat(dessin.cur ? [dessin.cur] : []).forEach(n => {
+    const a = n.pts[0], b = n.pts[1] || a, x1 = X(a.t), y1 = Y(a.p), x2 = X(b.t), y2 = Y(b.p);
+    if(n.type === 'texte'){ cx.fillText(n.txt, x1, y1); return; }
+    cx.beginPath();
+    if(n.type === 'hline'){ cx.moveTo(g.marge, y1); cx.lineTo(W, y1); cx.stroke(); cx.fillText(fmt(a.p), W-62, y1-3); return; }
+    if(n.type === 'vline'){ cx.moveTo(x1, 0); cx.lineTo(x1, H); cx.stroke(); return; }
+    if(n.type === 'rect'){ cx.globalAlpha = 0.18; cx.fillRect(x1, y1, x2-x1, y2-y1); cx.globalAlpha = 1; cx.strokeRect(x1, y1, x2-x1, y2-y1); return; }
+    if(n.type === 'rayon'){
+      const k = x2 !== x1 ? (W - x1)/(x2 - x1) : 0;
+      cx.moveTo(x1, y1); cx.lineTo(x1 + (x2-x1)*k, y1 + (y2-y1)*k); cx.stroke(); return;
+    }
+    if(n.type === 'fleche'){
+      cx.moveTo(x1, y1); cx.lineTo(x2, y2); cx.stroke();
+      const an = Math.atan2(y2-y1, x2-x1);
+      cx.beginPath(); cx.moveTo(x2, y2);
+      cx.lineTo(x2 - 12*Math.cos(an-0.4), y2 - 12*Math.sin(an-0.4));
+      cx.lineTo(x2 - 12*Math.cos(an+0.4), y2 - 12*Math.sin(an+0.4));
+      cx.closePath(); cx.fill(); return;
+    }
+    if(n.type === 'fibo'){
+      cx.lineWidth = 1; cx.setLineDash([4,4]);
+      [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1].forEach(r => {
+        const p = b.p + (a.p - b.p)*r, y = Y(p);
+        cx.beginPath(); cx.moveTo(Math.min(x1,x2), y); cx.lineTo(W, y); cx.stroke();
+        cx.fillText(r + '  ' + fmt(p), Math.min(x1,x2) + 2, y - 2);
+      });
+      cx.setLineDash([]); cx.lineWidth = 2;
+      cx.beginPath(); cx.moveTo(x1, y1); cx.lineTo(x2, y2); cx.stroke(); return;
+    }
+    n.pts.forEach((q,i) => { if(i) cx.lineTo(X(q.t), Y(q.p)); else cx.moveTo(X(q.t), Y(q.p)); });
+    cx.stroke();
+  });
+  cx.restore();
+}
+(function(){
+  const sel = document.createElement('select');
+  sel.id = 'outil';
+  sel.innerHTML = '<option value="">🛠</option><option value="hline">━</option><option value="vline">┃</option><option value="rayon">⟶</option><option value="rect">▭</option><option value="fibo">Fib</option><option value="fleche">➚</option>';
+  $('mx').insertAdjacentElement('afterend', sel);
+  sel.onchange = () => {
+    dessin.mode = sel.value || null;
+    ['m0','m1','m2','m3'].forEach(x => $(x).classList.remove('actif'));
+    if(!sel.value) $('m0').classList.add('actif');
+  };
+  ['m0','m1','m2','m3'].forEach(id => $(id).addEventListener('click', () => { sel.value = ''; }));
+})();
+  /* ===== Sélection et modification des dessins ===== */
+(function(){
+  let sel = null, geste = null, dernier = 'ligne', bloque = false;
+  const modeOutil = { m1:'libre', m2:'ligne', m3:'texte' };
+  const unPoint = n => n.type === 'hline' || n.type === 'vline' || n.type === 'texte';
+
+  const barre = document.createElement('div');
+  barre.className = 'rangee barre';
+  barre.style.display = 'none';
+  barre.innerHTML = '<button id="sm">➖</button><button id="sp">➕</button><button id="sd">🗑</button><button id="sok">✔</button>';
+  $('mx').parentNode.insertAdjacentElement('afterend', barre);
+
+  const choisir = n => { sel = n; barre.style.display = n ? 'flex' : 'none'; dessiner(); };
+  const reperes = () => {
+    const g = geo();
+    return {
+      g,
+      X: t => g.marge + ((t - g.t0)/g.iv - g.debut + 0.5)*g.pas,
+      Y: p => g.H - ((p - g.min)/(g.max - g.min))*g.H
+    };
+  };
+
+  /* Texte agrandi ou réduit */
+  const notesBase = dessinerNotes;
+  dessinerNotes = function(){
+    if(etat.bougies.length < 5) return;
+    const toutes = dessin.notes, cur = dessin.cur, { X, Y } = reperes();
+    const grands = toutes.filter(n => n.type === 'texte' && n.ech && n.sym === etat.symbole);
+    dessin.notes = toutes.filter(n => !grands.includes(n));
+    notesBase();
+    dessin.cur = null;
+    grands.forEach(n => {
+      const x = X(n.pts[0].t), y = Y(n.pts[0].p);
+      dessin.notes = [n];
+      cx.save(); cx.translate(x,y); cx.scale(n.ech,n.ech); cx.translate(-x,-y); notesBase(); cx.restore();
+    });
+    dessin.notes = toutes; dessin.cur = cur;
+  };
+
+  /* Poignées du dessin sélectionné */
+  const dessinerAvant = dessiner;
+  dessiner = function(){
+    dessinerAvant();
+    if(sel && (!dessin.notes.includes(sel) || sel.sym !== etat.symbole)){ sel = null; barre.style.display = 'none'; }
+    if(!sel || etat.bougies.length < 5) return;
+    const { g, X, Y } = reperes();
+    const pts = sel.type === 'libre' ? [sel.pts[0], sel.pts[sel.pts.length-1]] : unPoint(sel) ? [sel.pts[0]] : sel.pts;
+    cx.save(); cx.fillStyle = '#fff'; cx.strokeStyle = '#4da3ff'; cx.lineWidth = 3;
+    pts.forEach(q => {
+      const x = sel.type === 'hline' ? g.W/2 : X(q.t), y = sel.type === 'vline' ? g.H/2 : Y(q.p);
+      cx.beginPath(); cx.arc(x, y, 7, 0, 7); cx.fill(); cx.stroke();
+    });
+    cx.restore();
+  };
+
+  function distSeg(x,y,x1,y1,x2,y2,rayon){
+    const dx = x2-x1, dy = y2-y1;
+    let k = ((x-x1)*dx + (y-y1)*dy) / (dx*dx + dy*dy || 1);
+    k = Math.max(0, rayon ? k : Math.min(1,k));
+    return Math.hypot(x-x1-k*dx, y-y1-k*dy);
+  }
+  function touche(n,x,y){
+    const { X, Y } = reperes();
+    const a = n.pts[0], b = n.pts[1] || a, x1 = X(a.t), y1 = Y(a.p), x2 = X(b.t), y2 = Y(b.p), M = 16;
+    if(n.type === 'hline') return Math.abs(y-y1) < M;
+    if(n.type === 'vline') return Math.abs(x-x1) < M;
+    if(n.type === 'texte'){ const k = n.ech || 1; return x > x1-M && x < x1 + n.txt.length*8*k + M && y > y1 - 14*k - M && y < y1 + M; }
+    if(n.type === 'rect') return x > Math.min(x1,x2)-M && x < Math.max(x1,x2)+M && y > Math.min(y1,y2)-M && y < Math.max(y1,y2)+M;
+    if(n.type === 'fibo' && x > Math.min(x1,x2)-M && [0,.236,.382,.5,.618,.786,1].some(r => Math.abs(y - Y(b.p + (a.p-b.p)*r)) < 10)) return true;
+    if(n.type === 'libre') return n.pts.some((q,i) => i && distSeg(x,y,X(n.pts[i-1].t),Y(n.pts[i-1].p),X(q.t),Y(q.p)) < M);
+    return distSeg(x,y,x1,y1,x2,y2,n.type === 'rayon') < M;
+  }
+  const copie = pts => pts.map(q => ({ t:q.t, p:q.p }));
+  function echelle(pts0, k){
+    const ts = pts0.map(q => q.t), ps = pts0.map(q => q.p);
+    const ct = (Math.min(...ts) + Math.max(...ts))/2, cp = (Math.min(...ps) + Math.max(...ps))/2;
+    return pts0.map(q => ({ t:ct + (q.t-ct)*k, p:cp + (q.p-cp)*k }));
+  }
+  function zoomer(k){
+    if(!sel) return;
+    if(sel.type === 'texte') sel.ech = Math.min(4, Math.max(0.7, (sel.ech || 1)*k));
+    else if(!unPoint(sel)) sel.pts = echelle(sel.pts, k);
+    sauverNotes(); dessiner();
+  }
+  const ecart = q => Math.max(30, Math.hypot(q[0].clientX - q[1].clientX, q[0].clientY - q[1].clientY));
+  const position = e => { const r = cv.getBoundingClientRect(); return { x:e.touches[0].clientX - r.left, y:e.touches[0].clientY - r.top }; };
+
+  cv.addEventListener('touchstart', e => {
+    if(etat.bougies.length < 5) return;
+    if(dessin.mode){ if(e.touches.length > 1) dessin.cur = null; return; }
+    if(e.touches.length === 2 && sel){
+      geste = { type:'pince', d:ecart(e.touches), pts:copie(sel.pts), ech:sel.ech || 1 };
+      bloque = true; e.stopImmediatePropagation(); return;
+    }
+    if(e.touches.length !== 1) return;
+    const { x, y } = position(e), { X, Y } = reperes();
+    let poignee = -1;
+    if(sel && !unPoint(sel) && sel.type !== 'libre')
+      poignee = sel.pts.findIndex(q => Math.hypot(x - X(q.t), y - Y(q.p)) < 22);
+    const n = poignee >= 0 ? sel : dessin.notes.filter(n => n.sym === etat.symbole).reverse().find(n => touche(n,x,y));
+    if(!n){ geste = { type:'vide', x, y }; return; }
+    choisir(n);
+    geste = { type:poignee >= 0 ? 'poignee' : 'deplacer', i:poignee, q:ptDe(e), pts:copie(n.pts) };
+    bloque = true; e.stopImmediatePropagation();
+  }, { capture:true, passive:true });
+
+  cv.addEventListener('touchmove', e => {
+    if(geste && geste.type === 'vide'){
+      const { x, y } = position(e);
+      if(Math.hypot(x-geste.x, y-geste.y) > 8) geste = null;
+      return;
+    }
+    if(!bloque) return;
+    e.stopImmediatePropagation();
+    if(!geste || !sel) return;
+    if(geste.type === 'pince' && e.touches.length === 2){
+      const k = ecart(e.touches)/geste.d;
+      if(sel.type === 'texte') sel.ech = Math.min(4, Math.max(0.7, geste.ech*k));
+      else if(!unPoint(sel)) sel.pts = echelle(geste.pts, k);
+    } else if(geste.type !== 'pince' && e.touches.length === 1){
+      const q = ptDe(e);
+      if(geste.type === 'poignee') sel.pts[geste.i] = q;
+      else {
+        const dt = sel.type === 'hline' ? 0 : q.t - geste.q.t, dp = sel.type === 'vline' ? 0 : q.p - geste.q.p;
+        sel.pts = geste.pts.map(p => ({ t:p.t+dt, p:p.p+dp }));
+      }
+    }
+    dessiner();
+  }, { capture:true, passive:true });
+
+  cv.addEventListener('touchend', e => {
+    const c = dessin.cur;
+    if(c && c.type !== 'libre' && !unPoint(c)){
+      const { X, Y } = reperes();
+      if(Math.hypot(X(c.pts[1].t)-X(c.pts[0].t), Y(c.pts[1].p)-Y(c.pts[0].p)) < 10){ dessin.cur = null; dessiner(); }
+    }
+    if(geste && geste.type === 'vide') choisir(null);
+    else if(geste) sauverNotes();
+    geste = null;
+    if(!e.touches.length) bloque = false;
+  }, { capture:true, passive:true });
+
+  /* La main : cochée = modifier, décochée = dessiner */
+  Object.keys(modeOutil).forEach(id => $(id).addEventListener('click', () => { dernier = modeOutil[id]; choisir(null); }));
+  $('outil').addEventListener('change', () => { if($('outil').value) dernier = $('outil').value; choisir(null); });
+  const mainBase = $('m0').onclick;
+  $('m0').onclick = () => {
+    if(dessin.mode){ mainBase(); return; }
+    const id = Object.keys(modeOutil).find(k => modeOutil[k] === dernier);
+    choisir(null);
+    if(id) $(id).click();
+    else { $('outil').value = dernier; $('outil').onchange(); }
+  };
+
+  $('sp').onclick = () => zoomer(1.2);
+  $('sm').onclick = () => zoomer(1/1.2);
+  $('sok').onclick = () => choisir(null);
+  $('sd').onclick = () => { dessin.notes = dessin.notes.filter(n => n !== sel); sauverNotes(); choisir(null); };
+})();
+  /* ===== Noms des boutons Supprimer ===== */
+Object.entries({
+  fr:['Cet élément','Tout'], en:['This item','All'], es:['Este elemento','Todo'],
+  ar:['هذا العنصر','الكل'], pt:['Este elemento','Tudo'], zh:['此项','全部'],
+  ru:['Этот элемент','Все'], de:['Dieses Element','Alle'], hi:['यह आइटम','सभी']
+}).forEach(([l,v]) => Object.assign(T[l], { sup1:'🗑 ' + v[0], supt:'🗑 ' + v[1] }));
+$('sd').dataset.i = 'sup1';
+$('mx').dataset.i = 'supt';
+$('sd').textContent = t('sup1');
+$('mx').textContent = t('supt');
 async function actualiser(){
   try{
     const h1 = await chargerBougies(etat.symbole, 60);
@@ -327,7 +790,7 @@ async function actualiser(){
     etat.fibo = calculerFibo(h1);
     etat.idees = construireIdees(etat.zones, prix, etat.fibo);
     $('prix').textContent = fmt(prix);
-    dessiner(); afficherIdees(); calculerRisque(); verifierAlertes(prix);
+    dessiner(); afficherIdees(); calculerRisque(); verifierAlertes(prix); verifierPositions();
   }catch(e){
     $('idees').innerHTML = '<span class="petit">' + t('err') + ' : ' + e.message + '</span>';
   }
@@ -351,7 +814,7 @@ function appliquer(){
   document.documentElement.dir = L === 'ar' ? 'rtl' : 'ltr';
   document.querySelectorAll('[data-i]').forEach(e => { e.textContent = t(e.dataset.i); });
   $('langue').value = L; $('langueP').value = L;
-  gateTexte(); majJour();
+  gateTexte(); majJour(); afficherJournal();
   if(etat.bougies.length){ dessiner(); afficherIdees(); calculerRisque(); }
   else $('idees').innerHTML = '<span class="petit">' + t('load') + '</span>';
 }
@@ -385,7 +848,7 @@ $('jm').onclick = () => aller(1);
 $('jp').onclick = () => aller(-1);
 $('zp').onclick = () => { vue.nb = Math.max(15, Math.round(vue.nb*0.7)); dessiner(); };
 $('zm').onclick = () => { vue.nb = Math.min(300, Math.round(vue.nb*1.4)); dessiner(); };
-$('zr').onclick = () => { vue.decal = 0; dessiner(); };
+$('zr').onclick = () => { vue.decal = -Math.round(vue.nb*0.25); dessiner(); };
   $('zoff').onclick = () => { vue.zones = false; $('zon').classList.remove('actif'); $('zoff').classList.add('actif'); dessiner(); };
 $('zon').onclick = () => { vue.zones = true; $('zoff').classList.remove('actif'); $('zon').classList.add('actif'); dessiner(); };
 $('pp').onclick = () => { vue.vz = Math.min(8, vue.vz*1.4); dessiner(); };
@@ -413,7 +876,7 @@ window.addEventListener('resize', dessiner);
   const d = q => [Math.max(30, Math.abs(q[0].clientX - q[1].clientX)), Math.max(30, Math.abs(q[0].clientY - q[1].clientY))];
   cv.addEventListener('touchstart', e => {
     if(e.touches.length === 2){ [dx0,dy0] = d(e.touches); nb0 = vue.nb; vz0 = vue.vz; x0 = null; deux = true; }
-    else if(e.touches.length === 1){ x0 = e.touches[0].clientX; dec0 = vue.decal; deux = false; }
+    else if(e.touches.length === 1 && !dessin.mode){ x0 = e.touches[0].clientX; dec0 = vue.decal; deux = false; }
   }, {passive:true});
   cv.addEventListener('touchmove', e => {
     if(e.touches.length === 2 && deux){
@@ -421,7 +884,7 @@ window.addEventListener('resize', dessiner);
       vue.nb = Math.round(Math.min(300, Math.max(15, nb0*dx0/dx)));
       vue.vz = Math.min(8, Math.max(0.3, vz0*dy/dy0));
     } else if(e.touches.length === 1 && x0 !== null){
-      vue.decal = Math.max(0, Math.round(dec0 + (e.touches[0].clientX - x0) / (cv.clientWidth/vue.nb)));
+      vue.decal = Math.max(-Math.round(vue.nb*0.7), Math.round(dec0 + (e.touches[0].clientX - x0) / (cv.clientWidth/vue.nb)));
     }
     dessiner();
   }, {passive:true});
