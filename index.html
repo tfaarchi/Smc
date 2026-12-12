@@ -25,27 +25,24 @@ button.actif{background:var(--bleu);color:#04121f;font-weight:600}
 </head>
 <body>
 <div id="alerte"></div>
-  <div id="porte" style="display:none;position:fixed;inset:0;background:#0b1220;z-index:99;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:20px;text-align:center">
-  <h2 id="pt" style="margin:0">Connexion</h2>
-  <input id="pm1" type="password" placeholder="Mot de passe" style="width:100%;max-width:300px;padding:12px;font-size:16px;border-radius:8px;border:1px solid #2c3a5e;background:#141c2e;color:#e6ebf5">
-  <button id="pb1">Se connecter</button>
-  <div id="pe" class="petit"></div>
-</div>
 <div id="porte" style="display:none;position:fixed;inset:0;background:#0b1220;z-index:99;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:20px;text-align:center">
-  <select id="langueP">
+  <select id="langueP" style="position:absolute;top:14px;right:14px">
     <option value="fr">🌐 Français</option><option value="en">🌐 English</option>
     <option value="es">🌐 Español</option><option value="ar">🌐 العربية</option>
+    <option value="pt">🌐 Português</option><option value="zh">🌐 中文</option><option value="ru">🌐 Русский</option><option value="de">🌐 Deutsch</option><option value="hi">🌐 हिन्दी</option>
   </select>
   <h2 id="pt" style="margin:0"></h2>
   <input id="pm1" type="password" style="width:100%;max-width:300px;padding:12px;font-size:16px;border-radius:8px;border:1px solid #2c3a5e;background:#141c2e;color:#e6ebf5">
   <button id="pb1"></button>
   <div id="pe" class="petit"></div>
+  <button id="oubli" data-i="oubli" style="background:none;border:none;color:#4da3ff;text-decoration:underline;font-size:14px"></button>
 </div>
 <header>
   <div class="rangee">
     <select id="langue" style="display:none">
       <option value="fr">🌐 Français</option><option value="en">🌐 English</option>
       <option value="es">🌐 Español</option><option value="ar">🌐 العربية</option>
+      <option value="pt">🌐 Português</option><option value="zh">🌐 中文</option><option value="ru">🌐 Русский</option><option value="de">🌐 Deutsch</option><option value="hi">🌐 हिन्दी</option>
     </select>
     <select id="symbole">
       <option value="XAUUSD" data-i="or"></option>
@@ -53,6 +50,7 @@ button.actif{background:var(--bleu);color:#04121f;font-weight:600}
       <option value="GBPUSD">GBP/USD</option>
     </select>
     <span id="prix">--</span>
+    <button id="sortir" data-i="dec"></button>
   </div>
   <div class="rangee" style="margin-top:8px">
     <button data-tf="5">M5</button><button data-tf="15">M15</button><button data-tf="30">M30</button>
@@ -70,6 +68,7 @@ button.actif{background:var(--bleu);color:#04121f;font-weight:600}
 <canvas id="graph"></canvas>
 <div class="rangee barre">
   <button id="zp" data-i="zp"></button><button id="zm" data-i="zm"></button><button id="zr" data-i="zr"></button>
+  <button id="zoff" data-i="zoff"></button><button id="zon" class="actif" data-i="zon"></button>
 </div>
 <div class="rangee barre">
   <button id="pp" data-i="pp"></button><button id="pm" data-i="pm"></button><button id="ph" data-i="ph"></button>
@@ -85,7 +84,6 @@ button.actif{background:var(--bleu);color:#04121f;font-weight:600}
   <div id="calcRisque" class="petit" style="margin-top:6px"></div>
 </div>
 <p class="petit" style="padding:0 12px 20px" data-i="dis"></p>
-  <div class="barre"><button id="sortir">🔒</button></div>
 
 <script>
 const $ = id => document.getElementById(id);
@@ -95,7 +93,26 @@ en:{or:'Gold XAU/USD',ti:'Trade ideas (stop, 2R and 3R targets)',tr:'Risk manage
 es:{or:'Oro XAU/USD',ti:'Ideas de trading (stop, objetivos 2R y 3R)',tr:'Gestión del riesgo',cap:'Capital',rsk:'Riesgo',dis:'Solo ayuda al análisis. No es asesoramiento de inversión.',jm:'◀ Día',jp:'Día ▶',auj:'Hoy',tout:'Todo',ob:'Order Block',zp:'Zoom +',zm:'Zoom -',zr:'Últimas velas',pp:'Precio +',pm:'Precio -',ph:'Precio ↑',pb:'Precio ↓',pa:'Auto',conn:'Iniciar sesión',mdp:'Contraseña',seco:'Iniciar sesión',choi:'Elige tu contraseña',emp:'Crear la huella',cop:'Huella para copiar en el código:',bad:'Contraseña incorrecta.',load:'Cargando datos...',none:'Ninguna zona limpia por ahora.',err:'Error',buy:'COMPRA',sell:'VENTA',forme:'Formada',att:'En espera: aún no tocada',tou:'Tocada a las {h}: sin confirmación',inv:'INVALIDADA a las {h}: no entrar',con:'CONFIRMADA a las {h}: {s} posible',dep:'Confirmada a las {h}: probablemente ya se fue',zone:'Zona',ent:'Entrada',entc:'Entrada (confirmación)',stp:'Stop',o2:'Objetivo 2R',o3:'Objetivo 3R',alA:'de compra',alV:'de venta',alt:'{s}: el precio está en una zona {t} {d}',rm:'Importe arriesgado por operación',rd:'Distancia del stop de la primera idea',rt:'Tamaño de posición = importe arriesgado ÷ valor del stop en dólares en tu bróker (revisa el tamaño de contrato de XM).'},
 ar:{or:'الذهب XAU/USD',ti:'أفكار التداول (وقف الخسارة وأهداف 2R و3R)',tr:'إدارة المخاطر',cap:'رأس المال',rsk:'المخاطرة',dis:'أداة مساعدة للتحليل فقط. ليست نصيحة استثمارية.',jm:'◀ يوم',jp:'يوم ▶',auj:'اليوم',tout:'الكل',ob:'Order Block',zp:'تكبير +',zm:'تصغير -',zr:'آخر الشموع',pp:'السعر +',pm:'السعر -',ph:'السعر ↑',pb:'السعر ↓',pa:'تلقائي',conn:'تسجيل الدخول',mdp:'كلمة المرور',seco:'تسجيل الدخول',choi:'اختر كلمة المرور',emp:'إنشاء البصمة',cop:'البصمة المطلوب نسخها في الكود:',bad:'كلمة المرور غير صحيحة.',load:'جارٍ تحميل البيانات...',none:'لا توجد منطقة واضحة حالياً.',err:'خطأ',buy:'شراء',sell:'بيع',forme:'تشكلت',att:'في الانتظار: لم تُلمس بعد',tou:'لُمست عند {h}: بلا تأكيد',inv:'أُبطلت عند {h}: لا تدخل',con:'تم التأكيد عند {h}: {s} ممكن',dep:'تم التأكيد عند {h}: غالباً فات الأوان',zone:'المنطقة',ent:'الدخول',entc:'الدخول (التأكيد)',stp:'وقف الخسارة',o2:'الهدف 2R',o3:'الهدف 3R',alA:'شراء',alV:'بيع',alt:'{s}: السعر داخل منطقة {t} ({d})',rm:'المبلغ المخاطَر به في كل صفقة',rd:'مسافة وقف الخسارة للفكرة الأولى',rt:'حجم المركز = المبلغ المخاطَر به ÷ قيمة وقف الخسارة بالدولار لدى وسيطك (تحقق من حجم العقد في XM).'}
 };
-const LOC = { fr:'fr-FR', en:'en-GB', es:'es-ES', ar:'ar' };
+  Object.assign(T.fr, {dec:'Se déconnecter'});
+Object.assign(T.en, {dec:'Log out'});
+Object.assign(T.es, {dec:'Cerrar sesión'});
+Object.assign(T.ar, {dec:'تسجيل الخروج'});
+  Object.assign(T.fr, {zoff:'Masquer zones', zon:'Afficher zones'});
+Object.assign(T.en, {zoff:'Hide zones', zon:'Show zones'});
+Object.assign(T.es, {zoff:'Ocultar zonas', zon:'Mostrar zonas'});
+Object.assign(T.ar, {zoff:'إخفاء المناطق', zon:'إظهار المناطق'});
+  Object.assign(T.fr, {oubli:'Mot de passe oublié ?', oubliTxt:"Seul le propriétaire peut changer le mot de passe : il remplace l'empreinte dans le code, puis met à jour GitHub."});
+Object.assign(T.en, {oubli:'Forgot password?', oubliTxt:'Only the owner can change the password: replace the fingerprint in the code, then update GitHub.'});
+Object.assign(T.es, {oubli:'¿Olvidaste tu contraseña?', oubliTxt:'Solo el propietario puede cambiar la contraseña: sustituye la huella en el código y actualiza GitHub.'});
+Object.assign(T.ar, {oubli:'نسيت كلمة المرور؟', oubliTxt:'يمكن للمالك وحده تغيير كلمة المرور: يستبدل البصمة في الكود ثم يحدّث GitHub.'});
+  Object.assign(T, {
+pt:{or:'Ouro XAU/USD',ti:'Ideias de trade (stop, alvos 2R e 3R)',tr:'Gestão de risco',cap:'Capital',rsk:'Risco',dis:'Apenas ajuda à análise. Não é aconselhamento de investimento.',jm:'◀ Dia',jp:'Dia ▶',auj:'Hoje',tout:'Tudo',ob:'Order Block',zp:'Zoom +',zm:'Zoom -',zr:'Últimas velas',pp:'Preço +',pm:'Preço -',ph:'Preço ↑',pb:'Preço ↓',pa:'Auto',conn:'Entrar',mdp:'Senha',seco:'Entrar',choi:'Escolha a sua senha',emp:'Criar a impressão',cop:'Impressão a copiar no código:',bad:'Senha incorreta.',load:'A carregar dados...',none:'Nenhuma zona limpa por agora.',err:'Erro',buy:'COMPRA',sell:'VENDA',forme:'Formada',att:'À espera: ainda não tocada',tou:'Tocada às {h}: sem confirmação',inv:'INVALIDADA às {h}: não entrar',con:'CONFIRMADA às {h}: {s} possível',dep:'Confirmada às {h}: provavelmente já foi',zone:'Zona',ent:'Entrada',entc:'Entrada (confirmação)',stp:'Stop',o2:'Alvo 2R',o3:'Alvo 3R',alA:'de compra',alV:'de venda',alt:'{s}: o preço está numa zona {t} {d}',rm:'Valor arriscado por operação',rd:'Distância do stop da primeira ideia',rt:'Tamanho da posição = valor arriscado ÷ valor do stop em dólares na corretora (confirme o contrato XM).',dec:'Sair',zoff:'Ocultar zonas',zon:'Mostrar zonas',oubli:'Esqueceu a senha?',oubliTxt:'Só o proprietário pode mudar a senha: substitui a impressão no código e atualiza o GitHub.'},
+zh:{or:'黄金 XAU/USD',ti:'交易想法(止损、2R 和 3R 目标)',tr:'风险管理',cap:'本金',rsk:'风险',dis:'仅供分析参考,不构成投资建议。',jm:'◀ 前一天',jp:'后一天 ▶',auj:'今天',tout:'全部',ob:'订单块',zp:'放大 +',zm:'缩小 -',zr:'最新K线',pp:'价格 +',pm:'价格 -',ph:'价格 ↑',pb:'价格 ↓',pa:'自动',conn:'登录',mdp:'密码',seco:'登录',choi:'请设置密码',emp:'生成指纹',cop:'请将指纹复制到代码中:',bad:'密码错误。',load:'正在加载数据...',none:'暂无清晰区域。',err:'错误',buy:'买入',sell:'卖出',forme:'形成于',att:'等待中:尚未触及',tou:'{h} 已触及:无确认',inv:'{h} 已失效:请勿入场',con:'{h} 已确认:可{s}',dep:'{h} 已确认:可能已错过',zone:'区域',ent:'入场',entc:'入场(确认)',stp:'止损',o2:'目标 2R',o3:'目标 3R',alA:'买入',alV:'卖出',alt:'{s}:价格进入{t}{d}区域',rm:'每笔交易风险金额',rd:'第一个想法的止损距离',rt:'仓位大小 = 风险金额 ÷ 经纪商处止损的美元价值(请核对 XM 合约大小)。',dec:'退出登录',zoff:'隐藏区域',zon:'显示区域',oubli:'忘记密码?',oubliTxt:'只有所有者可以更改密码:替换代码中的指纹,然后更新 GitHub。'},
+ru:{or:'Золото XAU/USD',ti:'Торговые идеи (стоп, цели 2R и 3R)',tr:'Управление рисками',cap:'Капитал',rsk:'Риск',dis:'Только помощь в анализе. Это не инвестиционный совет.',jm:'◀ День',jp:'День ▶',auj:'Сегодня',tout:'Все',ob:'Order Block',zp:'Масштаб +',zm:'Масштаб -',zr:'Последние свечи',pp:'Цена +',pm:'Цена -',ph:'Цена ↑',pb:'Цена ↓',pa:'Авто',conn:'Вход',mdp:'Пароль',seco:'Войти',choi:'Выберите пароль',emp:'Создать отпечаток',cop:'Отпечаток для копирования в код:',bad:'Неверный пароль.',load:'Загрузка данных...',none:'Пока нет чистых зон.',err:'Ошибка',buy:'ПОКУПКА',sell:'ПРОДАЖА',forme:'Сформирована',att:'Ожидание: ещё не затронута',tou:'Затронута в {h}: без подтверждения',inv:'ОТМЕНЕНА в {h}: не входить',con:'ПОДТВЕРЖДЕНА в {h}: {s} возможна',dep:'Подтверждена в {h}: вероятно, уже ушла',zone:'Зона',ent:'Вход',entc:'Вход (подтверждение)',stp:'Стоп',o2:'Цель 2R',o3:'Цель 3R',alA:'покупки',alV:'продажи',alt:'{s}: цена в зоне {t} {d}',rm:'Сумма риска на сделку',rd:'Расстояние до стопа первой идеи',rt:'Размер позиции = сумма риска ÷ стоимость стопа в долларах у брокера (проверьте контракт XM).',dec:'Выйти',zoff:'Скрыть зоны',zon:'Показать зоны',oubli:'Забыли пароль?',oubliTxt:'Пароль может изменить только владелец: заменить отпечаток в коде и обновить GitHub.'},
+de:{or:'Gold XAU/USD',ti:'Trading-Ideen (Stop, Ziele 2R und 3R)',tr:'Risikomanagement',cap:'Kapital',rsk:'Risiko',dis:'Nur Analysehilfe. Keine Anlageberatung.',jm:'◀ Tag',jp:'Tag ▶',auj:'Heute',tout:'Alle',ob:'Order Block',zp:'Zoom +',zm:'Zoom -',zr:'Neueste Kerzen',pp:'Preis +',pm:'Preis -',ph:'Preis ↑',pb:'Preis ↓',pa:'Auto',conn:'Anmeldung',mdp:'Passwort',seco:'Anmelden',choi:'Wähle dein Passwort',emp:'Fingerabdruck erstellen',cop:'Fingerabdruck in den Code kopieren:',bad:'Falsches Passwort.',load:'Daten werden geladen...',none:'Derzeit keine saubere Zone.',err:'Fehler',buy:'KAUF',sell:'VERKAUF',forme:'Gebildet',att:'Wartet: noch nicht berührt',tou:'Berührt um {h}: keine Bestätigung',inv:'UNGÜLTIG um {h}: nicht einsteigen',con:'BESTÄTIGT um {h}: {s} möglich',dep:'Bestätigt um {h}: wahrscheinlich schon weg',zone:'Zone',ent:'Einstieg',entc:'Einstieg (Bestätigung)',stp:'Stop',o2:'Ziel 2R',o3:'Ziel 3R',alA:'Kauf',alV:'Verkauf',alt:'{s}: Preis in einer {t}-{d}-Zone',rm:'Risikobetrag pro Trade',rd:'Stop-Abstand der ersten Idee',rt:'Positionsgröße = Risikobetrag ÷ Stop-Wert in Dollar beim Broker (XM-Kontraktgröße prüfen).',dec:'Abmelden',zoff:'Zonen ausblenden',zon:'Zonen anzeigen',oubli:'Passwort vergessen?',oubliTxt:'Nur der Besitzer kann das Passwort ändern: Fingerabdruck im Code ersetzen und GitHub aktualisieren.'},
+hi:{or:'सोना XAU/USD',ti:'ट्रेड विचार (स्टॉप, 2R और 3R लक्ष्य)',tr:'जोखिम प्रबंधन',cap:'पूंजी',rsk:'जोखिम',dis:'केवल विश्लेषण में सहायता। यह निवेश सलाह नहीं है।',jm:'◀ दिन',jp:'दिन ▶',auj:'आज',tout:'सभी',ob:'Order Block',zp:'ज़ूम +',zm:'ज़ूम -',zr:'ताज़ा कैंडल',pp:'कीमत +',pm:'कीमत -',ph:'कीमत ↑',pb:'कीमत ↓',pa:'ऑटो',conn:'लॉग इन',mdp:'पासवर्ड',seco:'लॉग इन करें',choi:'अपना पासवर्ड चुनें',emp:'फ़िंगरप्रिंट बनाएँ',cop:'कोड में कॉपी करने के लिए फ़िंगरप्रिंट:',bad:'गलत पासवर्ड।',load:'डेटा लोड हो रहा है...',none:'अभी कोई साफ़ ज़ोन नहीं।',err:'त्रुटि',buy:'खरीद',sell:'बिक्री',forme:'बना',att:'प्रतीक्षा: अभी छुआ नहीं गया',tou:'{h} पर छुआ गया: पुष्टि नहीं',inv:'{h} पर अमान्य: प्रवेश न करें',con:'{h} पर पुष्टि: {s} संभव',dep:'{h} पर पुष्टि: शायद मौका निकल गया',zone:'ज़ोन',ent:'प्रवेश',entc:'प्रवेश (पुष्टि)',stp:'स्टॉप',o2:'लक्ष्य 2R',o3:'लक्ष्य 3R',alA:'खरीद',alV:'बिक्री',alt:'{s}: कीमत {t} {d} ज़ोन में है',rm:'प्रति ट्रेड जोखिम राशि',rd:'पहले विचार की स्टॉप दूरी',rt:'पोज़िशन आकार = जोखिम राशि ÷ ब्रोकर पर स्टॉप का डॉलर मूल्य (XM का कॉन्ट्रैक्ट आकार जाँचें)।',dec:'लॉग आउट',zoff:'ज़ोन छिपाएँ',zon:'ज़ोन दिखाएँ',oubli:'पासवर्ड भूल गए?',oubliTxt:'केवल मालिक पासवर्ड बदल सकता है: कोड में फ़िंगरप्रिंट बदलें और GitHub अपडेट करें।'}
+});
+const LOC = { fr:'fr-FR', en:'en-GB', es:'es-ES', ar:'ar', pt:'pt-PT', zh:'zh-CN', ru:'ru-RU', de:'de-DE', hi:'hi-IN' };
 let L = 'fr';
 try{ L = localStorage.getItem('smcLang') || 'fr'; }catch(e){}
 if(!T[L]) L = 'fr';
@@ -199,7 +216,7 @@ function dessiner(){
   const max = centre+demi, min = centre-demi, marge = 52, pas = (W-marge-70)/b.length;
   const px = i => marge + (i-debut+0.5)*pas;
   const py = v => H - ((v-min)/(max-min))*H;
-  etat.zones.forEach(z => {
+  (vue.zones === false ? [] : etat.zones).forEach(z => {
     const i0 = tous.findIndex(x => x.t >= z.t);
     if(i0 < 0 || i0 >= fin) return;
     let i1 = tous.length-1;
@@ -369,6 +386,8 @@ $('jp').onclick = () => aller(-1);
 $('zp').onclick = () => { vue.nb = Math.max(15, Math.round(vue.nb*0.7)); dessiner(); };
 $('zm').onclick = () => { vue.nb = Math.min(300, Math.round(vue.nb*1.4)); dessiner(); };
 $('zr').onclick = () => { vue.decal = 0; dessiner(); };
+  $('zoff').onclick = () => { vue.zones = false; $('zon').classList.remove('actif'); $('zoff').classList.add('actif'); dessiner(); };
+$('zon').onclick = () => { vue.zones = true; $('zoff').classList.remove('actif'); $('zon').classList.add('actif'); dessiner(); };
 $('pp').onclick = () => { vue.vz = Math.min(8, vue.vz*1.4); dessiner(); };
 $('pm').onclick = () => { vue.vz = Math.max(0.3, vue.vz/1.4); dessiner(); };
 $('ph').onclick = () => { vue.vo += 0.15; dessiner(); };
@@ -377,6 +396,15 @@ $('pa').onclick = () => { vue.vz = 1; vue.vo = 0; dessiner(); };
 $('capital').oninput = calculerRisque;
 $('risque').oninput = calculerRisque;
 window.addEventListener('resize', dessiner);
+  $('oubli').onclick = () => {
+  $('pt').textContent = t('choi');
+  $('pb1').textContent = t('emp');
+  $('pe').textContent = t('oubliTxt');
+  $('pb1').onclick = async () => {
+    const h = await sha($('pm1').value);
+    $('pe').innerHTML = t('cop') + '<br><b style="word-break:break-all;user-select:all">' + h + '</b><br>' + t('oubliTxt');
+  };
+};
   $('sortir').onclick = () => { try{ localStorage.removeItem('smcOk'); }catch(e){} location.reload(); };
 
 (function(){
