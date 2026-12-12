@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#0b1220">
 <title>SMC Trader</title>
 <style>
-:root{--fond:#0b1220;--carte:#141c2e;--texte:#e6ebf5;--vert:#2ecc71;--rouge:#ff5c5c;--or:#f5c542;--bleu:#4da3ff}
+:root{--fond:#0b1220;--carte:#141c2e;--texte:#e6ebf5;--or:#f5c542;--bleu:#4da3ff}
 *{box-sizing:border-box}
 body{margin:0;background:var(--fond);color:var(--texte);font-family:system-ui,sans-serif}
 header{padding:10px 12px;background:var(--carte);position:sticky;top:0;z-index:5}
@@ -14,73 +14,85 @@ header{padding:10px 12px;background:var(--carte);position:sticky;top:0;z-index:5
 .barre{padding:6px 12px}
 select,button{background:#1f2a44;color:var(--texte);border:1px solid #2c3a5e;border-radius:8px;padding:8px 10px;font-size:15px}
 button.actif{background:var(--bleu);color:#04121f;font-weight:600}
-#prix{font-size:20px;font-weight:700;margin-left:auto}
+#prix{font-size:20px;font-weight:700;margin-inline-start:auto}
 #graph{width:100%;height:48vh;display:block;background:#0e1628}
 .carte{background:var(--carte);margin:10px;padding:10px 12px;border-radius:10px}
 .carte h3{margin:0 0 6px;font-size:15px}
-.idee{border-left:4px solid var(--bleu);padding:6px 8px;margin:8px 0;background:#10192d;border-radius:6px;font-size:14px;line-height:1.5}
+.idee{border-inline-start:4px solid var(--bleu);padding:6px 8px;margin:8px 0;background:#10192d;border-radius:6px;font-size:14px;line-height:1.5}
 .petit{font-size:12px;opacity:.7}
 #alerte{display:none;background:var(--or);color:#222;padding:8px 12px;font-weight:700;text-align:center}
 </style>
 </head>
 <body>
 <div id="alerte"></div>
-  <div id="porte" style="display:none;position:fixed;inset:0;background:#0b1220;z-index:99;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:20px;text-align:center">
-  <h2 id="pt" style="margin:0">Connexion</h2>
-  <input id="pm1" type="password" placeholder="Mot de passe" style="width:100%;max-width:300px;padding:12px;font-size:16px;border-radius:8px;border:1px solid #2c3a5e;background:#141c2e;color:#e6ebf5">
-  <button id="pb1">Se connecter</button>
+<div id="porte" style="display:none;position:fixed;inset:0;background:#0b1220;z-index:99;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:20px;text-align:center">
+  <select id="langueP">
+    <option value="fr">🌐 Français</option><option value="en">🌐 English</option>
+    <option value="es">🌐 Español</option><option value="ar">🌐 العربية</option>
+  </select>
+  <h2 id="pt" style="margin:0"></h2>
+  <input id="pm1" type="password" style="width:100%;max-width:300px;padding:12px;font-size:16px;border-radius:8px;border:1px solid #2c3a5e;background:#141c2e;color:#e6ebf5">
+  <button id="pb1"></button>
   <div id="pe" class="petit"></div>
 </div>
 <header>
   <div class="rangee">
+    <select id="langue">
+      <option value="fr">🌐 Français</option><option value="en">🌐 English</option>
+      <option value="es">🌐 Español</option><option value="ar">🌐 العربية</option>
+    </select>
     <select id="symbole">
-      <option value="XAUUSD">Or XAU/USD</option>
+      <option value="XAUUSD" data-i="or"></option>
       <option value="EURUSD">EUR/USD</option>
       <option value="GBPUSD">GBP/USD</option>
     </select>
     <span id="prix">--</span>
   </div>
-  <div class="rangee" id="tfs" style="margin-top:8px">
+  <div class="rangee" style="margin-top:8px">
     <button data-tf="5">M5</button><button data-tf="15">M15</button><button data-tf="30">M30</button>
     <button data-tf="60" class="actif">H1</button><button data-tf="120">H2</button>
     <button data-tf="240">H4</button><button data-tf="1440">D1</button>
   </div>
 </header>
-
 <div class="rangee barre">
-  <button id="jm">◀ Jour</button><b id="jl">Aujourd'hui</b><button id="jp">Jour ▶</button>
+  <button id="jm" data-i="jm"></button><b id="jl"></b><button id="jp" data-i="jp"></button>
 </div>
-<div class="rangee barre" id="filtres">
-  <button data-f="TOUT" class="actif">Tout</button><button data-f="BPR">BPR</button>
-  <button data-f="FVG">FVG</button><button data-f="OB">Order Block</button>
+<div class="rangee barre">
+  <button data-f="TOUT" class="actif" data-i="tout"></button><button data-f="BPR">BPR</button>
+  <button data-f="FVG">FVG</button><button data-f="OB" data-i="ob"></button>
 </div>
-
 <canvas id="graph"></canvas>
-
 <div class="rangee barre">
-  <button id="zp">Zoom +</button><button id="zm">Zoom -</button><button id="zr">Dernières bougies</button><button id="zoff">Masquer zones</button><button id="zon" class="actif">Afficher zones</button>
+  <button id="zp" data-i="zp"></button><button id="zm" data-i="zm"></button><button id="zr" data-i="zr"></button>
 </div>
 <div class="rangee barre">
-  <button id="pp">Prix +</button><button id="pm">Prix -</button><button id="ph">Prix ↑</button>
-  <button id="pb">Prix ↓</button><button id="pa">Auto</button>
+  <button id="pp" data-i="pp"></button><button id="pm" data-i="pm"></button><button id="ph" data-i="ph"></button>
+  <button id="pb" data-i="pb"></button><button id="pa" data-i="pa"></button>
 </div>
-
+<div class="carte"><h3 data-i="ti"></h3><div id="idees"></div></div>
 <div class="carte">
-  <h3>Idées de trade (stop, objectifs 2R et 3R)</h3>
-  <div id="idees"><span class="petit">Chargement des données...</span></div>
-</div>
-<div class="carte">
-  <h3>Gestion du risque</h3>
+  <h3 data-i="tr"></h3>
   <div class="rangee">
-    <label>Capital ($) <input id="capital" type="number" value="100" style="width:90px"></label>
-    <label>Risque (%) <input id="risque" type="number" value="1" step="0.1" style="width:70px"></label>
+    <label><span data-i="cap"></span> ($) <input id="capital" type="number" value="100" style="width:90px"></label>
+    <label><span data-i="rsk"></span> (%) <input id="risque" type="number" value="1" step="0.1" style="width:70px"></label>
   </div>
   <div id="calcRisque" class="petit" style="margin-top:6px"></div>
 </div>
-<p class="petit" style="padding:0 12px 20px">Aide à l'analyse uniquement. Ce n'est pas un conseil en investissement.</p>
+<p class="petit" style="padding:0 12px 20px" data-i="dis"></p>
 
 <script>
 const $ = id => document.getElementById(id);
+const T = {
+fr:{or:'Or XAU/USD',ti:'Idées de trade (stop, objectifs 2R et 3R)',tr:'Gestion du risque',cap:'Capital',rsk:'Risque',dis:"Aide à l'analyse uniquement. Ce n'est pas un conseil en investissement.",jm:'◀ Jour',jp:'Jour ▶',auj:"Aujourd'hui",tout:'Tout',ob:'Order Block',zp:'Zoom +',zm:'Zoom -',zr:'Dernières bougies',pp:'Prix +',pm:'Prix -',ph:'Prix ↑',pb:'Prix ↓',pa:'Auto',conn:'Connexion',mdp:'Mot de passe',seco:'Se connecter',choi:'Choisis ton mot de passe',emp:"Créer l'empreinte",cop:'Empreinte à copier dans le code :',bad:'Mot de passe incorrect.',load:'Chargement des données...',none:'Aucune zone propre pour le moment.',err:'Erreur',buy:'ACHAT',sell:'VENTE',forme:'Formée',att:'En attente : pas encore touchée',tou:'Touchée à {h} : pas de confirmation',inv:'INVALIDÉE à {h} : ne plus entrer',con:'CONFIRMÉE à {h} : {s} possible',dep:'Confirmée à {h} : probablement déjà partie',zone:'Zone',ent:'Entrée',entc:'Entrée (confirmation)',stp:'Stop',o2:'Objectif 2R',o3:'Objectif 3R',alA:"d'achat",alV:'de vente',alt:'{s} : le prix est dans une zone {t} {d}',rm:'Montant risqué par trade',rd:'Distance du stop de la première idée',rt:'Taille de position = montant risqué ÷ valeur du stop en dollars chez ton courtier (vérifie la taille de contrat XM).'},
+en:{or:'Gold XAU/USD',ti:'Trade ideas (stop, 2R and 3R targets)',tr:'Risk management',cap:'Capital',rsk:'Risk',dis:'Analysis aid only. This is not investment advice.',jm:'◀ Day',jp:'Day ▶',auj:'Today',tout:'All',ob:'Order Block',zp:'Zoom +',zm:'Zoom -',zr:'Latest candles',pp:'Price +',pm:'Price -',ph:'Price ↑',pb:'Price ↓',pa:'Auto',conn:'Log in',mdp:'Password',seco:'Log in',choi:'Choose your password',emp:'Create fingerprint',cop:'Fingerprint to copy into the code:',bad:'Wrong password.',load:'Loading data...',none:'No clean zone for now.',err:'Error',buy:'BUY',sell:'SELL',forme:'Formed',att:'Waiting: not touched yet',tou:'Touched at {h}: no confirmation',inv:'INVALIDATED at {h}: do not enter',con:'CONFIRMED at {h}: {s} possible',dep:'Confirmed at {h}: probably already gone',zone:'Zone',ent:'Entry',entc:'Entry (confirmation)',stp:'Stop',o2:'Target 2R',o3:'Target 3R',alA:'buy',alV:'sell',alt:'{s}: price is in a {d} {t} zone',rm:'Amount risked per trade',rd:'Stop distance of the first idea',rt:"Position size = amount risked ÷ stop value in dollars at your broker (check XM's contract size)."},
+es:{or:'Oro XAU/USD',ti:'Ideas de trading (stop, objetivos 2R y 3R)',tr:'Gestión del riesgo',cap:'Capital',rsk:'Riesgo',dis:'Solo ayuda al análisis. No es asesoramiento de inversión.',jm:'◀ Día',jp:'Día ▶',auj:'Hoy',tout:'Todo',ob:'Order Block',zp:'Zoom +',zm:'Zoom -',zr:'Últimas velas',pp:'Precio +',pm:'Precio -',ph:'Precio ↑',pb:'Precio ↓',pa:'Auto',conn:'Iniciar sesión',mdp:'Contraseña',seco:'Iniciar sesión',choi:'Elige tu contraseña',emp:'Crear la huella',cop:'Huella para copiar en el código:',bad:'Contraseña incorrecta.',load:'Cargando datos...',none:'Ninguna zona limpia por ahora.',err:'Error',buy:'COMPRA',sell:'VENTA',forme:'Formada',att:'En espera: aún no tocada',tou:'Tocada a las {h}: sin confirmación',inv:'INVALIDADA a las {h}: no entrar',con:'CONFIRMADA a las {h}: {s} posible',dep:'Confirmada a las {h}: probablemente ya se fue',zone:'Zona',ent:'Entrada',entc:'Entrada (confirmación)',stp:'Stop',o2:'Objetivo 2R',o3:'Objetivo 3R',alA:'de compra',alV:'de venta',alt:'{s}: el precio está en una zona {t} {d}',rm:'Importe arriesgado por operación',rd:'Distancia del stop de la primera idea',rt:'Tamaño de posición = importe arriesgado ÷ valor del stop en dólares en tu bróker (revisa el tamaño de contrato de XM).'},
+ar:{or:'الذهب XAU/USD',ti:'أفكار التداول (وقف الخسارة وأهداف 2R و3R)',tr:'إدارة المخاطر',cap:'رأس المال',rsk:'المخاطرة',dis:'أداة مساعدة للتحليل فقط. ليست نصيحة استثمارية.',jm:'◀ يوم',jp:'يوم ▶',auj:'اليوم',tout:'الكل',ob:'Order Block',zp:'تكبير +',zm:'تصغير -',zr:'آخر الشموع',pp:'السعر +',pm:'السعر -',ph:'السعر ↑',pb:'السعر ↓',pa:'تلقائي',conn:'تسجيل الدخول',mdp:'كلمة المرور',seco:'تسجيل الدخول',choi:'اختر كلمة المرور',emp:'إنشاء البصمة',cop:'البصمة المطلوب نسخها في الكود:',bad:'كلمة المرور غير صحيحة.',load:'جارٍ تحميل البيانات...',none:'لا توجد منطقة واضحة حالياً.',err:'خطأ',buy:'شراء',sell:'بيع',forme:'تشكلت',att:'في الانتظار: لم تُلمس بعد',tou:'لُمست عند {h}: بلا تأكيد',inv:'أُبطلت عند {h}: لا تدخل',con:'تم التأكيد عند {h}: {s} ممكن',dep:'تم التأكيد عند {h}: غالباً فات الأوان',zone:'المنطقة',ent:'الدخول',entc:'الدخول (التأكيد)',stp:'وقف الخسارة',o2:'الهدف 2R',o3:'الهدف 3R',alA:'شراء',alV:'بيع',alt:'{s}: السعر داخل منطقة {t} ({d})',rm:'المبلغ المخاطَر به في كل صفقة',rd:'مسافة وقف الخسارة للفكرة الأولى',rt:'حجم المركز = المبلغ المخاطَر به ÷ قيمة وقف الخسارة بالدولار لدى وسيطك (تحقق من حجم العقد في XM).'}
+};
+const LOC = { fr:'fr-FR', en:'en-GB', es:'es-ES', ar:'ar' };
+let L = 'fr';
+try{ L = localStorage.getItem('smcLang') || 'fr'; }catch(e){}
+if(!T[L]) L = 'fr';
+const t = k => T[L][k] || T.fr[k] || k;
 const BINANCE = { XAUUSD:'PAXGUSDT', EURUSD:'EURUSDT', GBPUSD:'GBPUSDT' };
 const BINTF = { 5:'5m', 15:'15m', 30:'30m', 60:'1h', 120:'2h', 240:'4h', 1440:'1d' };
 const etat = { symbole:'XAUUSD', tf:60, bougies:[], zones:[], idees:[], fibo:null };
@@ -89,8 +101,9 @@ const jour = { decal:0 };
 const filtre = { type:'TOUT' };
 const cv = $('graph'), cx = cv.getContext('2d');
 const fmt = v => v>100 ? v.toFixed(2) : v.toFixed(5);
-const hc = t => new Date(t).toLocaleString('fr-FR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
-const hh = t => new Date(t).toLocaleString('fr-FR',{weekday:'short',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
+const hc = x => new Date(x).toLocaleString(LOC[L],{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
+const hh = x => new Date(x).toLocaleString(LOC[L],{weekday:'short',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
+const HASH = 'dadcfffd269fbc8ea053cf068c96bce13a11710ba2d213d50a0e5de35a06709f';
 
 async function chargerBougies(symbole, tf){
   const url = 'https://api.binance.com/api/v3/klines?symbol=' + BINANCE[symbole] + '&interval=' + BINTF[tf] + '&limit=500';
@@ -99,13 +112,10 @@ async function chargerBougies(symbole, tf){
   const d = await rep.json();
   return d.map(k => ({ t:k[0], o:+k[1], h:+k[2], l:+k[3], c:+k[4] }));
 }
-
-function memeJour(t){
+function memeJour(x){
   const d = new Date(); d.setHours(0,0,0,0); d.setDate(d.getDate() - jour.decal);
-  return t >= d.getTime() && t < d.getTime() + 86400000;
+  return x >= d.getTime() && x < d.getTime() + 86400000;
 }
-
-// ====== DETECTION ======
 function detecterFVG(b){
   const z = [];
   for(let i=2;i<b.length;i++){
@@ -122,8 +132,7 @@ function estIntacte(z, b){
   return true;
 }
 function detecterOB(b){
-  const z = [];
-  const corps = b.map(x => Math.abs(x.c - x.o));
+  const z = [], corps = b.map(x => Math.abs(x.c - x.o));
   const moy = corps.reduce((a,c) => a + c, 0) / corps.length;
   for(let i=1;i<b.length;i++){
     if(corps[i] <= 1.2*moy) continue;
@@ -166,7 +175,6 @@ function construireIdees(zones, prix, fibo){
   return idees;
 }
 
-// ====== DESSIN ======
 function dessiner(){
   const dpr = window.devicePixelRatio || 1;
   cv.width = cv.clientWidth * dpr; cv.height = cv.clientHeight * dpr;
@@ -176,18 +184,15 @@ function dessiner(){
   const tous = etat.bougies;
   if(tous.length < 5) return;
   vue.decal = Math.max(0, Math.min(vue.decal, tous.length - 20));
-  const fin = tous.length - vue.decal;
-  const debut = Math.max(0, fin - vue.nb);
+  const fin = tous.length - vue.decal, debut = Math.max(0, fin - vue.nb);
   const b = tous.slice(debut, fin);
   if(b.length < 5) return;
   const hi = Math.max(...b.map(x => x.h)), lo = Math.min(...b.map(x => x.l));
   const centre = (hi+lo)/2 + vue.vo*(hi-lo), demi = (hi-lo)/2*1.08/vue.vz;
-  const max = centre+demi, min = centre-demi, marge = 52;
-  const pas = (W-marge-70)/b.length;
+  const max = centre+demi, min = centre-demi, marge = 52, pas = (W-marge-70)/b.length;
   const px = i => marge + (i-debut+0.5)*pas;
   const py = v => H - ((v-min)/(max-min))*H;
-
-  (vue.zones === false ? [] : etat.zones).forEach(z => {
+  etat.zones.forEach(z => {
     const i0 = tous.findIndex(x => x.t >= z.t);
     if(i0 < 0 || i0 >= fin) return;
     let i1 = tous.length-1;
@@ -198,12 +203,8 @@ function dessiner(){
     const xa = Math.max(marge, px(i0)-pas/2), xb = Math.min(W, px(Math.min(i1,fin-1))+pas/2);
     cx.fillStyle = z.type==='BPR' ? 'rgba(245,197,66,0.35)' : z.type==='OB' ? (z.sens>0 ? 'rgba(46,204,113,0.3)' : 'rgba(255,92,92,0.3)') : (z.sens>0 ? 'rgba(77,163,255,0.3)' : 'rgba(255,140,90,0.3)');
     cx.fillRect(xa, py(z.haut), Math.max(4,xb-xa), Math.max(2,py(z.bas)-py(z.haut)));
-    if(i0 >= debut){
-      cx.fillStyle = '#fff'; cx.font = 'bold 10px sans-serif';
-      cx.fillText((z.nom||'H1') + ' ' + z.type + (z.sens>0 ? ' ↑ ' : ' ↓ ') + hc(z.t), xa+2, py(z.haut)-3);
-    }
+    if(i0 >= debut){ cx.fillStyle = '#fff'; cx.font = 'bold 10px sans-serif'; cx.fillText(z.type + (z.sens>0 ? ' ↑ ' : ' ↓ ') + hc(z.t), xa+2, py(z.haut)-3); }
   });
-
   const lg = Math.max(2, pas*0.6);
   b.forEach((x,k) => {
     const X = px(debut+k);
@@ -211,47 +212,34 @@ function dessiner(){
     cx.beginPath(); cx.moveTo(X,py(x.h)); cx.lineTo(X,py(x.l)); cx.stroke();
     cx.fillRect(X-lg/2, Math.min(py(x.o),py(x.c)), lg, Math.max(1,Math.abs(py(x.o)-py(x.c))));
   });
-
   if(etat.fibo){
     cx.setLineDash([4,4]); cx.strokeStyle = 'rgba(230,235,245,0.45)'; cx.fillStyle = '#e6ebf5'; cx.font = '10px sans-serif';
-    Object.entries(etat.fibo.niv).forEach(([r,v]) => {
-      cx.beginPath(); cx.moveTo(marge,py(v)); cx.lineTo(W,py(v)); cx.stroke();
-      cx.fillText(r + ' ' + fmt(v), 2, py(v)-2);
-    });
+    Object.entries(etat.fibo.niv).forEach(([r,v]) => { cx.beginPath(); cx.moveTo(marge,py(v)); cx.lineTo(W,py(v)); cx.stroke(); cx.fillText(r + ' ' + fmt(v), 2, py(v)-2); });
     cx.setLineDash([]);
   }
-
   cx.fillStyle = '#8fa0c4'; cx.font = '10px sans-serif';
   for(let k=0;k<=4;k++){ const v = min+(max-min)*k/4; cx.fillText(fmt(v), W-62, py(v)-2); }
   const dernier = tous[tous.length-1];
   cx.strokeStyle = '#f5c542'; cx.setLineDash([2,3]);
-  cx.beginPath(); cx.moveTo(marge,py(dernier.c)); cx.lineTo(W,py(dernier.c)); cx.stroke();
-  cx.setLineDash([]);
-  cx.fillStyle = '#f5c542'; cx.font = 'bold 11px sans-serif';
-  cx.fillText(fmt(dernier.c), W-62, py(dernier.c)-3);
+  cx.beginPath(); cx.moveTo(marge,py(dernier.c)); cx.lineTo(W,py(dernier.c)); cx.stroke(); cx.setLineDash([]);
+  cx.fillStyle = '#f5c542'; cx.font = 'bold 11px sans-serif'; cx.fillText(fmt(dernier.c), W-62, py(dernier.c)-3);
   cx.fillStyle = '#8fa0c4'; cx.font = '10px sans-serif';
   for(let k=0;k<b.length;k+=Math.max(1,Math.floor(b.length/4))) cx.fillText(hc(b[k].t), px(debut+k)-22, H-3);
 }
 
-// ====== IDEES, STATUTS, CONFIRMATION ======
 function afficherIdees(){
   const el = $('idees');
-  if(!etat.idees.length){ el.innerHTML = '<span class="petit">Aucune zone propre pour le moment.</span>'; return; }
+  if(!etat.idees.length){ el.innerHTML = '<span class="petit">' + t('none') + '</span>'; return; }
   const tous = etat.bougies, der = tous.length - 1;
   el.innerHTML = etat.idees.map(z => {
     const achat = z.sens > 0;
-    let statut = 'En attente : pas encore touchée', couleur = '#2ecc71';
-    let entree = z.entree, c2 = z.cible2, c3 = z.cible3, lib = 'Entrée';
+    let statut = t('att'), couleur = '#2ecc71', entree = z.entree, c2 = z.cible2, c3 = z.cible3, lib = t('ent');
     const i0 = Math.max(0, tous.findIndex(x => x.t >= z.t));
     let touche = -1, confK = -1;
     for(let k=i0+2;k<=der;k++){
       const x = tous[k];
-      if((achat && x.c < z.bas) || (!achat && x.c > z.haut)){
-        statut = 'INVALIDÉE à ' + hh(x.t) + ' : ne plus entrer'; couleur = '#ff5c5c'; break;
-      }
-      if(touche < 0 && x.l <= z.haut && x.h >= z.bas){
-        touche = k; statut = 'Touchée à ' + hh(x.t) + ' : pas de confirmation'; couleur = '#f5a623';
-      }
+      if((achat && x.c < z.bas) || (!achat && x.c > z.haut)){ statut = t('inv').replace('{h}', hh(x.t)); couleur = '#ff5c5c'; break; }
+      if(touche < 0 && x.l <= z.haut && x.h >= z.bas){ touche = k; statut = t('tou').replace('{h}', hh(x.t)); couleur = '#f5a623'; }
       if(touche >= 0 && confK < 0){
         const prec = tous.slice(Math.max(0,k-3), k);
         if(prec.length){
@@ -259,29 +247,22 @@ function afficherIdees(){
           const conf = achat ? (x.c > x.o && x.c > h3) : (x.c < x.o && x.c < b3);
           const r = Math.abs(x.c - z.stop);
           if(conf && r > 0){
-            confK = k; entree = x.c; lib = 'Entrée (confirmation)';
-            const s = achat ? 1 : -1;
-            c2 = x.c + s*2*r; c3 = x.c + s*3*r;
+            confK = k; entree = x.c; lib = t('entc');
+            const s = achat ? 1 : -1; c2 = x.c + s*2*r; c3 = x.c + s*3*r;
             const fr = (der - k) <= 2;
-            statut = fr ? 'CONFIRMÉE à ' + hh(x.t) + ' : ' + (achat ? 'achat' : 'vente') + ' possible' : 'Confirmée à ' + hh(x.t) + ' : probablement déjà partie';
+            statut = (fr ? t('con') : t('dep')).replace('{h}', hh(x.t)).replace('{s}', (achat ? t('buy') : t('sell')).toLowerCase());
             couleur = fr ? '#00e676' : '#7f8cff';
           }
         }
       }
     }
-    return '<div class="idee" style="border-color:' + couleur + '">' +
-      '<b>' + (achat ? 'ACHAT' : 'VENTE') + ' : ' + z.type + '</b><br>' +
-      'Formée : ' + hh(z.t) + '<br>' +
-      '<b style="color:' + couleur + '">' + statut + '</b><br>' +
-      'Zone : ' + fmt(z.bas) + ' - ' + fmt(z.haut) + '<br>' +
-      lib + ' : ' + fmt(entree) + '<br>' +
-      'Stop : ' + fmt(z.stop) + '<br>' +
-      'Objectif 2R : ' + fmt(c2) + '<br>' +
-      'Objectif 3R : ' + fmt(c3) + '</div>';
+    return '<div class="idee" style="border-color:' + couleur + '"><b>' + (achat ? t('buy') : t('sell')) + ' : ' + z.type + '</b><br>' +
+      t('forme') + ' : ' + hh(z.t) + '<br><b style="color:' + couleur + '">' + statut + '</b><br>' +
+      t('zone') + ' : ' + fmt(z.bas) + ' - ' + fmt(z.haut) + '<br>' + lib + ' : ' + fmt(entree) + '<br>' +
+      t('stp') + ' : ' + fmt(z.stop) + '<br>' + t('o2') + ' : ' + fmt(c2) + '<br>' + t('o3') + ' : ' + fmt(c3) + '</div>';
   }).join('');
 }
 
-// ====== ALERTES ======
 const dejaAlerte = new Set();
 function verifierAlertes(prix){
   etat.idees.forEach(z => {
@@ -289,7 +270,7 @@ function verifierAlertes(prix){
     if(prix <= z.haut && prix >= z.bas && !dejaAlerte.has(cle)){
       dejaAlerte.add(cle);
       const a = $('alerte');
-      a.textContent = etat.symbole + ' : le prix est dans une zone ' + z.type + (z.sens>0 ? ' d\'achat' : ' de vente');
+      a.textContent = t('alt').replace('{s}', etat.symbole).replace('{t}', z.type).replace('{d}', z.sens>0 ? t('alA') : t('alV'));
       a.style.display = 'block';
       if(navigator.vibrate) navigator.vibrate([300,150,300]);
       try{
@@ -301,32 +282,13 @@ function verifierAlertes(prix){
     }
   });
 }
-
-// ====== RISQUE ======
 function calculerRisque(){
   const cap = parseFloat($('capital').value) || 0, pct = parseFloat($('risque').value) || 0;
-  let txt = 'Montant risqué par trade : ' + (cap*pct/100).toFixed(2) + ' $.';
+  let txt = t('rm') + ' : ' + (cap*pct/100).toFixed(2) + ' $.';
   const z = etat.idees[0];
-  if(z) txt += ' Distance du stop de la première idée : ' + fmt(Math.abs(z.entree - z.stop)) + '. Taille de position = montant risqué divisé par la valeur du stop en dollars sur ton courtier (vérifie la taille de contrat XM avant de poser ton ordre).';
+  if(z) txt += ' ' + t('rd') + ' : ' + fmt(Math.abs(z.entree - z.stop)) + '. ' + t('rt');
   $('calcRisque').textContent = txt;
 }
-async function zonesHTF(){
-  const sortie = [];
-  for(const [tf, nom] of [[240,'H4'],[1440,'D1']]){
-    if(tf <= etat.tf) continue;
-    try{
-      const b = await chargerBougies(etat.symbole, tf);
-      let z = detecterFVG(b).concat(detecterOB(b));
-      z = z.concat(detecterBPR(z.filter(x => x.type === 'FVG')));
-      z = z.filter(x => estIntacte(x, b)).slice(-6);
-      z.forEach(x => sortie.push({ ...x, t: b[x.i].t, nom }));
-    }catch(e){}
-  }
-  return sortie;
-}
-$('zoff').onclick = () => { vue.zones = false; $('zon').classList.remove('actif'); $('zoff').classList.add('actif'); dessiner(); };
-$('zon').onclick = () => { vue.zones = true; $('zoff').classList.remove('actif'); $('zon').classList.add('actif'); dessiner(); };
-// ====== CHARGEMENT PRINCIPAL ======
 async function actualiser(){
   try{
     const h1 = await chargerBougies(etat.symbole, 60);
@@ -334,21 +296,46 @@ async function actualiser(){
     zones = zones.concat(detecterBPR(zones.filter(z => z.type === 'FVG')));
     zones = zones.filter(z => estIntacte(z, h1)).map(z => ({ ...z, t: h1[z.i].t }));
     zones = zones.filter(z => memeJour(z.t));
-    zones = zones.concat(await zonesHTF());
     zones = zones.filter(z => filtre.type === 'TOUT' || z.type === filtre.type);
     etat.bougies = (etat.tf === 60) ? h1 : await chargerBougies(etat.symbole, etat.tf);
-    etat.zones = zones.slice(-14);
+    etat.zones = zones.slice(-8);
     const prix = etat.bougies[etat.bougies.length-1].c;
     etat.fibo = calculerFibo(h1);
     etat.idees = construireIdees(etat.zones, prix, etat.fibo);
     $('prix').textContent = fmt(prix);
     dessiner(); afficherIdees(); calculerRisque(); verifierAlertes(prix);
   }catch(e){
-    $('idees').innerHTML = '<span class="petit">Erreur : ' + e.message + '</span>';
+    $('idees').innerHTML = '<span class="petit">' + t('err') + ' : ' + e.message + '</span>';
   }
 }
 
-// ====== BOUTONS ET GESTES ======
+async function sha(x){
+  const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('smc:' + x));
+  return Array.from(new Uint8Array(b)).map(v => v.toString(16).padStart(2,'0')).join('');
+}
+function majJour(){
+  const d = new Date(); d.setDate(d.getDate() - jour.decal);
+  $('jl').textContent = jour.decal === 0 ? t('auj') : d.toLocaleDateString(LOC[L],{weekday:'short',day:'2-digit',month:'2-digit'});
+}
+function gateTexte(){
+  $('pt').textContent = HASH ? t('conn') : t('choi');
+  $('pb1').textContent = HASH ? t('seco') : t('emp');
+  $('pm1').placeholder = t('mdp');
+}
+function appliquer(){
+  document.documentElement.lang = L;
+  document.documentElement.dir = L === 'ar' ? 'rtl' : 'ltr';
+  document.querySelectorAll('[data-i]').forEach(e => { e.textContent = t(e.dataset.i); });
+  $('langue').value = L; $('langueP').value = L;
+  gateTexte(); majJour();
+  if(etat.bougies.length){ dessiner(); afficherIdees(); calculerRisque(); }
+  else $('idees').innerHTML = '<span class="petit">' + t('load') + '</span>';
+}
+function demarrer(){ $('porte').style.display = 'none'; actualiser(); setInterval(actualiser, 60000); }
+
+['langue','langueP'].forEach(id => $(id).onchange = e => {
+  L = e.target.value; try{ localStorage.setItem('smcLang', L); }catch(x){} appliquer();
+});
 $('symbole').onchange = e => { etat.symbole = e.target.value; dejaAlerte.clear(); actualiser(); };
 document.querySelectorAll('[data-tf]').forEach(b => b.onclick = () => {
   etat.tf = +b.dataset.tf;
@@ -362,8 +349,7 @@ document.querySelectorAll('[data-f]').forEach(b => b.onclick = () => {
 });
 async function aller(n){
   jour.decal = Math.max(0, Math.min(19, jour.decal + n));
-  const d = new Date(); d.setDate(d.getDate() - jour.decal);
-  $('jl').textContent = jour.decal === 0 ? "Aujourd'hui" : d.toLocaleDateString('fr-FR',{weekday:'short',day:'2-digit',month:'2-digit'});
+  majJour();
   await actualiser();
   const fin = new Date(); fin.setHours(24,0,0,0); fin.setDate(fin.getDate() - jour.decal);
   let idx = etat.bougies.length - 1;
@@ -388,7 +374,7 @@ window.addEventListener('resize', dessiner);
 (function(){
   cv.style.touchAction = 'none';
   let dx0 = 0, dy0 = 0, nb0 = 80, vz0 = 1, x0 = null, dec0 = 0, deux = false;
-  const d = t => [Math.max(30, Math.abs(t[0].clientX - t[1].clientX)), Math.max(30, Math.abs(t[0].clientY - t[1].clientY))];
+  const d = q => [Math.max(30, Math.abs(q[0].clientX - q[1].clientX)), Math.max(30, Math.abs(q[0].clientY - q[1].clientY))];
   cv.addEventListener('touchstart', e => {
     if(e.touches.length === 2){ [dx0,dy0] = d(e.touches); nb0 = vue.nb; vz0 = vue.vz; x0 = null; deux = true; }
     else if(e.touches.length === 1){ x0 = e.touches[0].clientX; dec0 = vue.decal; deux = false; }
@@ -405,25 +391,16 @@ window.addEventListener('resize', dessiner);
   }, {passive:true});
   cv.addEventListener('touchend', () => { x0 = null; deux = false; }, {passive:true});
 })();
-const HASH = 'dadcfffd269fbc8ea053cf068c96bce13a11710ba2d213d50a0e5de35a06709f';
-async function sha(t){
-  const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('smc:' + t));
-  return Array.from(new Uint8Array(b)).map(x => x.toString(16).padStart(2,'0')).join('');
-}
-function demarrer(){ $('porte').style.display = 'none'; actualiser(); setInterval(actualiser, 60000); }
+
 (function(){
+  appliquer();
   if(HASH && localStorage.getItem('smcOk') === HASH){ demarrer(); return; }
   $('porte').style.display = 'flex';
-  $('pt').textContent = HASH ? 'Connexion' : 'Choisis ton mot de passe';
-  $('pb1').textContent = HASH ? 'Se connecter' : "Créer l'empreinte";
   $('pb1').onclick = async () => {
     const h = await sha($('pm1').value);
-    if(!HASH){
-      $('pe').innerHTML = 'Empreinte à copier dans le code :<br><b style="word-break:break-all;user-select:all">' + h + '</b>';
-      return;
-    }
+    if(!HASH){ $('pe').innerHTML = t('cop') + '<br><b style="word-break:break-all;user-select:all">' + h + '</b>'; return; }
     if(h === HASH){ try{ localStorage.setItem('smcOk', HASH); }catch(e){} demarrer(); }
-    else $('pe').textContent = 'Mot de passe incorrect.';
+    else $('pe').textContent = t('bad');
   };
 })();
 </script>
