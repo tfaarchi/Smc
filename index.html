@@ -785,7 +785,31 @@ Object.entries({
 }).forEach(([l,q]) => { T[l].qdec = q; });
 const deconnecter = $('sortir').onclick;
 $('sortir').onclick = () => demander(t('qdec'), deconnecter);
-async function actualiser(){
+/* ===== Masquer / afficher le Fibonacci automatique ===== */
+(function(){
+  let visible = true;
+  try{ visible = localStorage.getItem('smcFib') !== '0'; }catch(e){}
+  const bouton = document.createElement('button');
+  bouton.textContent = 'Fibo auto';
+  bouton.classList.toggle('actif', visible);
+  $('zon').insertAdjacentElement('afterend', bouton);
+
+  const avant = dessiner;
+  dessiner = function(){
+    const fibo = etat.fibo;
+    if(!visible) etat.fibo = null;
+    avant();
+    etat.fibo = fibo;
+  };
+
+  bouton.onclick = () => {
+    visible = !visible;
+    bouton.classList.toggle('actif', visible);
+    try{ localStorage.setItem('smcFib', visible ? '1' : '0'); }catch(e){}
+    dessiner();
+  };
+})();
+  async function actualiser(){
   try{
     const h1 = await chargerBougies(etat.symbole, 60);
     let zones = detecterFVG(h1).concat(detecterOB(h1));
@@ -877,7 +901,7 @@ window.addEventListener('resize', dessiner);
     $('pe').innerHTML = t('cop') + '<br><b style="word-break:break-all;user-select:all">' + h + '</b><br>' + t('oubliTxt');
   };
 };
-  $('sortir').onclick = () => { try{ localStorage.removeItem('smcOk'); }catch(e){} location.reload(); };
+  $('sortir').onclick = () => demander(t('qdec'), () => { try{ localStorage.removeItem('smcOk'); }catch(e){} location.reload(); });
 
 (function(){
   cv.style.touchAction = 'none';
