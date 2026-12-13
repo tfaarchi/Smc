@@ -988,6 +988,236 @@ setInterval(async () => {
 
   window.addEventListener('touchend', () => { y0 = null; }, { capture:true, passive:true });
 })();
+  /* ===== Message 2R après confirmation ===== */
+(function(){
+  const signales = new Set();
+  const avant = afficherIdees;
+  afficherIdees = function(){
+    avant();
+    const b = etat.bougies;
+    $('idees').querySelectorAll('.idee').forEach((el,i) => {
+      const z = etat.idees[i]; if(!z) return;
+      const achat = z.sens > 0;
+      const i0 = Math.max(0, b.findIndex(x => x.t >= z.t));
+      let touche = false, entree = null, cible = 0, resultat = '', quand = 0;
+      for(let k=i0+2;k<b.length;k++){
+        const x = b[k];
+        if(entree === null){
+          if(achat ? x.c < z.bas : x.c > z.haut) break;
+          if(x.l <= z.haut && x.h >= z.bas) touche = true;
+          if(!touche) continue;
+          const p = b.slice(Math.max(0,k-3), k);
+          if(!p.length) continue;
+          const ok = achat ? x.c > x.o && x.c > Math.max(...p.map(q => q.h))
+                           : x.c < x.o && x.c < Math.min(...p.map(q => q.l));
+          const r = Math.abs(x.c - z.stop);
+          if(ok && r > 0){ entree = x.c; cible = x.c + (achat ? 2 : -2)*r; }
+        } else {
+          if(achat ? x.l <= z.stop : x.h >= z.stop){ resultat = 'stop'; quand = k; break; }
+          if(achat ? x.h >= cible : x.l <= cible){ resultat = '2R'; quand = k; break; }
+        }
+      }
+      if(!resultat) return;
+
+      const msg = document.createElement('div');
+      msg.style.cssText = 'margin-top:8px;padding:8px;border-radius:8px;font-weight:700;background:' + (resultat === '2R' ? '#f5c542;color:#222' : '#ff5c5c;color:#fff');
+      msg.innerHTML = resultat === '2R'
+        ? '⛔ Pas encore entré ? N’entre plus.<br>✅ Déjà entré ? Objectif 2R atteint.'
+        : '⛔ Stop touché : n’entre plus.';
+      el.appendChild(msg);
+      el.querySelectorAll('button[onclick^="prendre"]').forEach(x => { x.disabled = true; x.style.opacity = 0.4; });
+
+      const cle = etat.symbole + z.type + z.sens + z.t;
+      if(resultat === '2R' && quand >= b.length-3 && !signales.has(cle)){
+        signales.add(cle);
+        const a = $('alerte');
+        a.textContent = etat.symbole + ' ' + z.type + ' : 2R atteint. Pas entré ? N’entre plus.';
+        a.style.display = 'block';
+        setTimeout(() => { a.style.display = 'none'; }, 15000);
+      }
+    });
+  };
+})();
+  /* ===== Marque de la bougie de confirmation ===== */
+(function(){
+  const NOMS = {5:'M5',15:'M15',30:'M30',60:'H1',120:'H2',240:'H4',1440:'D1'};
+  const avant = dessiner;
+  dessiner = function(){
+    avant();
+    const b = etat.bougies;
+    if(b.length < 5 || !etat.idees.length) return;
+
+    const marques = new Map();
+    etat.idees.forEach(z => {
+      const achat = z.sens > 0;
+      const i0 = Math.max(0, b.findIndex(x => x.t >= z.t));
+      let touche = false;
+      for(let k=i0+2;k<b.length;k++){
+        const x = b[k];
+        if(achat ? x.c < z.bas : x.c > z.haut) break;
+        if(x.l <= z.haut && x.h >= z.bas) touche = true;
+        if(!touche) continue;
+        const p = b.slice(Math.max(0,k-3), k);
+        if(!p.length) continue;
+        const ok = achat ? x.c > x.o && x.c > Math.max(...p.map(q => q.h))
+                         : x.c < x.o && x.c < Math.min(...p.map(q => q.l));
+        if(ok && Math.abs(x.c - z.stop) > 0){
+          const cle = k + '|' + z.sens;
+          if(!marques.has(cle)) marques.set(cle, { k, achat, types:new Set() });
+          marques.get(cle).types.add(z.type);
+          break;
+        }
+      }
+    });
+
+    const g = geo(), fin = b.length - vue.decal;
+    const Y = p => g.H - ((p - g.min)/(g.max - g.min))*g.H;
+    cx.save();
+    cx.font = 'bold 11px sans-serif';
+    let n = 0;
+    marques.forEach(m => {
+      if(m.k < g.debut || m.k >= fin) return;
+      const x = b[m.k], X = g.marge + (m.k - g.debut + 0.5)*g.pas;
+      const sens = m.achat ? 1 : -1, pointe = Y(m.achat ? x.l : x.h) + sens*4;
+      const enCours = x.t + etat.tf*60000 > Date.now();
+
+      cx.fillStyle = 'rgba(255,255,255,0.12)';
+      cx.fillRect(X - g.pas/2, 0, g.pas, g.H);
+      cx.fillStyle = m.achat ? '#00e676' : '#ff5c5c';
+      cx.beginPath(); cx.moveTo(X, pointe); cx.lineTo(X-7, pointe + sens*12); cx.lineTo(X+7, pointe + sens*12); cx.fill();
+
+      const l1 = (enCours ? 'Confirmation en cours ' : 'Confirmation entrée ') + [...m.types].join('+');
+      const l2 = NOMS[etat.tf] + ' · ' + hc(x.t);
+      const larg = Math.max(cx.measureText(l1).width, cx.measureText(l2).width) + 8;
+      const gauche = Math.max(2, Math.min(g.W - larg - 2, X - larg/2));
+      let haut = m.achat ? pointe + 14 : pointe - 42;
+      haut += sens*(n++ % 2)*30;
+      haut = Math.max(2, Math.min(g.H - 42, haut));
+      cx.fillRect(gauche, haut, larg, 28);
+      cx.fillStyle = '#04121f';
+      cx.fillText(l1, gauche+4, haut+12);
+      cx.fillText(l2, gauche+4, haut+24);
+    });
+    cx.restore();
+  };
+})();
+  /* ===== Écran plein format ===== */
+(function(){
+  return;
+  const css = document.createElement('style');
+  css.textContent = `
+    body{overflow:hidden}
+    header{display:none}
+    #graph{position:fixed;top:0;left:0;width:100%;height:calc(100vh - 56px)!important;height:calc(100dvh - 56px)!important}
+    .dock{position:fixed;bottom:0;left:0;right:0;height:56px;z-index:40;display:flex;gap:6px;align-items:center;padding:0 6px;overflow-x:auto;background:#000;border-top:1px solid #2c3a5e}
+    .dock>*{flex:none}
+    .dock select{max-width:120px}
+    .flot{position:fixed;bottom:60px;left:6px;right:6px;z-index:38}
+    .flot .rangee{flex-wrap:nowrap;overflow-x:auto;background:#141c2e;border-radius:12px;margin-top:4px}
+    .flot .rangee>*{flex:none}
+    .flot .ferme{display:none}
+    .feuille{display:none;position:fixed;bottom:56px;left:0;right:0;max-height:60vh;overflow:auto;z-index:39;background:#0b1220;border-top:2px solid #4da3ff;padding:6px 0}
+    .feuille.ouverte{display:block}
+    #prix{position:fixed;top:6px;left:60px;z-index:20;pointer-events:none}
+    #alerte{position:fixed;top:36px;left:8px;right:8px;z-index:60;border-radius:8px}
+  `;
+  document.head.appendChild(css);
+
+  const creer = (classe, parent = document.body) => { const d = document.createElement('div'); d.className = classe; parent.appendChild(d); return d; };
+  const carte = id => $(id) && $(id).closest('.carte');
+  const ligne = id => $(id) && $(id).closest('.rangee');
+  const rangeeTemps = document.querySelector('[data-tf]').closest('.rangee');
+  const rangeeFiltres = document.querySelector('[data-f]').closest('.rangee');
+
+  const dock = creer('dock'), flot = creer('flot'), feuilles = {};
+  const ouvrir = nom => Object.entries(feuilles).forEach(([k,f]) => f.classList.toggle('ouverte', k === nom && !f.classList.contains('ouverte')));
+  const feuille = (nom, elements) => {
+    feuilles[nom] = creer('feuille');
+    elements.filter(Boolean).forEach(e => feuilles[nom].appendChild(e));
+  };
+
+  feuille('temps', [rangeeTemps]);
+  feuille('alarme', [carte('alSon')]);
+  feuille('idees', [carte('idees'), carte('capital')]);
+  feuille('zones', [rangeeFiltres, ligne('zp')]);
+  feuille('plus', [ligne('jm'), ligne('pp'), carte('journal'), document.querySelector('[data-i="dis"]'), $('sortir')]);
+
+  const outils = ligne('m0');
+  outils.classList.add('ferme');
+  flot.appendChild(outils);
+  if(ligne('sm')) flot.appendChild(ligne('sm'));
+  document.body.appendChild($('prix'));
+
+  const bouton = (texte, action) => { const b = document.createElement('button'); b.textContent = texte; b.onclick = action; dock.appendChild(b); return b; };
+  dock.appendChild($('symbole'));
+  const temps = bouton('H1', () => ouvrir('temps'));
+  bouton('✏️', () => { ouvrir(null); outils.classList.toggle('ferme'); });
+  bouton('⏰', () => ouvrir('alarme'));
+  bouton('💡', () => ouvrir('idees'));
+  bouton('🧱', () => ouvrir('zones'));
+  bouton('↶', () => $('mu').click());
+  bouton('⋯', () => ouvrir('plus'));
+  bouton('⛶', () => { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen(); });
+
+  document.querySelectorAll('[data-tf]').forEach(b => b.addEventListener('click', () => { temps.textContent = b.textContent; ouvrir(null); }));
+  cv.addEventListener('touchstart', () => ouvrir(null), { passive:true });
+  dessiner();
+})();
+  /* ===== Agrandir le graphique ===== */
+(function(){
+  const bouton = document.createElement('button');
+  bouton.textContent = '⛶ Agrandir';
+  $('zp').parentNode.insertBefore(bouton, $('zp'));
+  let grand = false;
+  bouton.onclick = () => {
+    grand = !grand;
+    cv.style.height = grand ? '70vh' : '';
+    bouton.classList.toggle('actif', grand);
+    dessiner();
+  };
+})();
+  /* ===== Masquer / afficher les confirmations ===== */
+(function(){
+  let visible = true;
+  try{ visible = localStorage.getItem('smcConf') !== '0'; }catch(e){}
+  const bouton = document.createElement('button');
+  $('zon').insertAdjacentElement('afterend', bouton);
+  const nommer = () => {
+    bouton.textContent = visible ? '✅ Confirmations' : '🚫 Confirmations';
+    bouton.classList.toggle('actif', visible);
+  };
+
+  const avant = dessiner;
+  dessiner = function(){
+    const idees = etat.idees;
+    if(!visible) etat.idees = [];
+    avant();
+    etat.idees = idees;
+  };
+
+  bouton.onclick = () => {
+    visible = !visible;
+    try{ localStorage.setItem('smcConf', visible ? '1' : '0'); }catch(e){}
+    nommer();
+    dessiner();
+  };
+  nommer();
+})();
+  /* ===== Trades perdants dans le journal ===== */
+(function(){
+  const avant = afficherJournal;
+  afficherJournal = function(){
+    avant();
+    const fermes = chargerJournal().filter(p => p.etat === 'ferme');
+    const perdants = fermes.filter(p => p.res < 0).length;
+    const taux = fermes.length ? Math.round(100*perdants/fermes.length) : 0;
+    const ligne = document.createElement('div');
+    ligne.style.color = '#ff5c5c';
+    ligne.textContent = 'Perdants : ' + perdants + ' · Taux de perte : ' + taux + '%';
+    $('journal').firstElementChild.insertAdjacentElement('afterend', ligne);
+  };
+  afficherJournal();
+})();
   async function actualiser(){
   try{
     const h1 = await chargerBougies(etat.symbole, 60);
