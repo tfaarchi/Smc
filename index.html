@@ -1525,7 +1525,530 @@ window.addEventListener('resize', dessiner);
   }, {passive:true});
   cv.addEventListener('touchend', () => { x0 = null; deux = false; }, {passive:true});
 })();
+/* ===== Marché fermé = graphique figé ===== */
+(function(){
+  const FERMABLE = ['XAUUSD','XAUTUSD','EURUSD','GBPUSD','AUDUSD'];
+  const ny = new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',weekday:'short',hour:'numeric',hour12:false});
+  function ferme(ms){
+    const p = {};
+    ny.formatToParts(new Date(ms)).forEach(x => { p[x.type] = x.value; });
+    const h = (+p.hour) % 24, j = p.weekday;
+    return j === 'Sat' || (j === 'Fri' && h >= 17) || (j === 'Sun' && h < 17);
+  }
+  window.marcheFerme = sym => FERMABLE.includes(sym) && ferme(Date.now());
 
+  /* 1. Retirer les bougies de la période fermée */
+  const baseBougies = chargerBougies;
+  chargerBougies = async function(sym, tf){
+    const d = await baseBougies(sym, tf);
+    if(!FERMABLE.includes(sym)) return d;
+    const r = d.filter(x => !ferme(x.t));
+    if(tf === 60 && r.length) window.dernierJ = r[r.length-1].t;
+    return r;
+  };
+
+  /* 2. Le week-end, afficher les zones du dernier jour ouvert */
+  const baseJour = memeJour;
+  memeJour = function(x){
+    if(window.marcheFerme(etat.symbole) && jour.decal === 0 && window.dernierJ){
+      const d = new Date(window.dernierJ); d.setHours(0,0,0,0);
+      return x >= d.getTime() && x < d.getTime() + 86400000;
+    }
+    return baseJour(x);
+  };
+
+  /* 3. Plus d'alerte quand le marché est fermé */
+  const baseAlerte = verifierAlertes;
+  verifierAlertes = function(prix){ if(!window.marcheFerme(etat.symbole)) baseAlerte(prix); };
+
+  /* 4. Bandeau « Marché fermé » */
+  const bandeau = document.createElement('div');
+  bandeau.style.cssText = 'display:none;background:#ff5c5c;color:#fff;padding:6px 12px;font-weight:700;text-align:center';
+  bandeau.textContent = '🔒 Marché fermé : graphique figé';
+  document.querySelector('header').insertAdjacentElement('afterend', bandeau);
+  const baseDessin = dessiner;
+  dessiner = function(){
+    baseDessin();
+    bandeau.style.display = window.marcheFerme(etat.symbole) ? 'block' : 'none';
+  };
+})();
+  /* ===== Prix en direct (cryptos) ===== */
+(function(){
+  const CRYPTOS = ['BTCUSD','ETHUSD','BNBUSD','SOLUSD','XRPUSD','ADAUSD','DOGEUSD','LTCUSD'];
+  let ws = null, cle = '', dessinEnAttente = false;
+
+  function rafraichir(){
+    if(dessinEnAttente) return;
+    dessinEnAttente = true;
+    requestAnimationFrame(() => { dessinEnAttente = false; dessiner(); });
+  }
+
+  function connecter(){
+    const sym = etat.symbole, tf = etat.tf;
+    const nouvelle = sym + '|' + tf;
+    if(nouvelle === cle && ws && ws.readyState <= 1) return;
+    cle = nouvelle;
+    if(ws){ ws.onclose = null; ws.close(); ws = null; }
+    if(!CRYPTOS.includes(sym) || !BINTF[tf] || !BINANCE[sym]) return;
+
+    ws = new WebSocket('wss://stream.binance.com:9443/ws/' + BINANCE[sym].toLowerCase() + '@kline_' + BINTF[tf]);
+    ws.onmessage = e => {
+      let k;
+      try{ k = JSON.parse(e.data).k; }catch(x){ return; }
+      if(!k || etat.symbole !== sym || etat.tf !== tf) return;
+      const b = etat.bougies;
+      if(!b.length) return;
+      const nv = { t:k.t, o:+k.o, h:+k.h, l:+k.l, c:+k.c };
+      const der = b[b.length-1];
+      if(nv.t === der.t) b[b.length-1] = nv;
+      else if(nv.t > der.t) b.push(nv);
+      else return;
+      $('prix').textContent = fmt(nv.c);
+      verifierAlertes(nv.c);
+      rafraichir();
+    };
+    ws.onclose = () => { cle = ''; setTimeout(connecter, 3000); };
+  }
+  setInterval(connecter, 1000);
+})();
+  /* ===== Prix en direct sans Binance (Bybit puis OKX) ===== */
+(function(){
+  const CRYPTOS = ['BTCUSD','ETHUSD','BNBUSD','SOLUSD','XRPUSD','ADAUSD','DOGEUSD','LTCUSD'];
+  const BY = {1:'1',3:'3',5:'5',15:'15',30:'30',60:'60',120:'120',240:'240',360:'360',720:'720',1440:'D',10080:'W',43200:'M'};
+  const OK = {1:'1m',3:'3m',5:'5m',15:'15m',30:'30m',60:'1H',120:'2H',240:'4H',360:'6H',720:'12H',1440:'1D',4320:'3D',10080:'1W',43200:'1M'};
+  const LISTE = ['bybit','okx'];
+  let ws = null, cle = '', essai = 0, ping = null, veille = null, attente = false;
+
+  function rafraichir(){
+    if(attente) return;
+    attente = true;
+    requestAnimationFrame(() => { attente = false; dessiner(); });
+  }
+  function fermer(){
+    clearInterval(ping); clearTimeout(veille);
+    if(ws){ ws.onclose = null; ws.onmessage = null; ws.close(); ws = null; }
+  }
+  function recevoir(sym, tf, nv){
+    if(etat.symbole !== sym || etat.tf !== tf) return;
+    const b = etat.bougies;
+    if(!b.length) return;
+    const der = b[b.length-1];
+    if(nv.t === der.t) b[b.length-1] = nv;
+    else if(nv.t > der.t) b.push(nv);
+    else return;
+    $('prix').textContent = fmt(nv.c);
+    verifierAlertes(nv.c);
+    rafraichir();
+  }
+  function ouvrir(sym, tf){
+    fermer();
+    let depart = 0;
+    try{ depart = localStorage.getItem('smcSource') === 'okx' ? 1 : 0; }catch(e){}
+    const nom = LISTE[(depart + essai) % 2];
+    const paire = BINANCE[sym];
+    const socket = new WebSocket(nom === 'bybit' ? 'wss://stream.bybit.com/v5/public/spot' : 'wss://ws.okx.com:8443/ws/v5/business');
+    ws = socket;
+    veille = setTimeout(() => { if(ws === socket){ essai++; ouvrir(sym, tf); } }, 8000);
+    socket.onopen = () => {
+      if(nom === 'bybit') socket.send(JSON.stringify({ op:'subscribe', args:['kline.' + BY[tf] + '.' + paire] }));
+      else socket.send(JSON.stringify({ op:'subscribe', args:[{ channel:'candle' + OK[tf], instId:paire.replace('USDT','') + '-USDT' }] }));
+      ping = setInterval(() => { try{ socket.send(nom === 'bybit' ? '{"op":"ping"}' : 'ping'); }catch(e){} }, 20000);
+    };
+    socket.onmessage = e => {
+      if(e.data === 'pong') return;
+      let j; try{ j = JSON.parse(e.data); }catch(x){ return; }
+      if(!j.data || !j.data.length) return;
+      clearTimeout(veille);
+      if(nom === 'bybit'){
+        const d = j.data[j.data.length-1];
+        recevoir(sym, tf, { t:+d.start, o:+d.open, h:+d.high, l:+d.low, c:+d.close });
+      } else {
+        const k = j.data[0];
+        recevoir(sym, tf, { t:+k[0], o:+k[1], h:+k[2], l:+k[3], c:+k[4] });
+      }
+    };
+    socket.onclose = () => { if(ws === socket){ ws = null; essai++; } };
+  }
+
+  setInterval(() => {
+    let src = 'binance';
+    try{ src = localStorage.getItem('smcSource') || 'binance'; }catch(e){}
+    const sym = etat.symbole, tf = etat.tf;
+    if(src === 'binance' || !CRYPTOS.includes(sym) || !BY[tf] || !OK[tf]){ fermer(); cle = ''; return; }
+    const nouvelle = sym + '|' + tf;
+    if(nouvelle !== cle){ cle = nouvelle; essai = 0; ouvrir(sym, tf); }
+    else if(!ws){ ouvrir(sym, tf); }
+  }, 1000);
+})();
+  /* ===== Récapitulatif d'ordre à recopier dans MetaTrader 5 ===== */
+(function(){
+  const CONTRAT = { XAUUSD:100, EURUSD:100000, GBPUSD:100000, AUDUSD:100000 };
+
+  const fen = document.createElement('div');
+  fen.style.cssText = 'display:none;position:fixed;inset:0;z-index:140;background:rgba(0,0,0,.65);align-items:center;justify-content:center;padding:16px';
+  fen.innerHTML = '<div style="background:#141c2e;border:1px solid #2c3a5e;border-radius:12px;padding:16px;max-width:340px;width:100%"><div id="recTxt" style="font-size:15px;line-height:1.7"></div><div class="rangee" style="margin-top:12px;justify-content:center"><button id="recCop">📋 Copier</button><button id="recFer">Fermer</button></div></div>';
+  document.body.appendChild(fen);
+  let texte = '';
+  $('recFer').onclick = () => { fen.style.display = 'none'; };
+  fen.onclick = e => { if(e.target === fen) fen.style.display = 'none'; };
+  $('recCop').onclick = () => {
+    try{ navigator.clipboard.writeText(texte).then(() => toast('✔ Copié')); }catch(e){ toast('⚠️ Copie impossible'); }
+  };
+
+  function afficher(sens, entree, stop, c2, c3, type){
+    const sym = etat.symbole;
+    const cap = parseFloat($('capital').value) || 0, pct = parseFloat($('risque').value) || 0;
+    const risque = cap*pct/100, dist = Math.abs(entree - stop), contrat = CONTRAT[sym];
+    let taille;
+    if(!dist || !risque) taille = 'Vérifie ton capital et ton risque';
+    else if(contrat){
+      const lots = Math.floor(risque/(dist*contrat)*100)/100;
+      taille = lots >= 0.01 ? lots.toFixed(2) + ' lot' : 'Risque trop petit pour 0,01 lot (minimum)';
+    } else {
+      taille = (risque/dist).toFixed(4) + ' unités';
+    }
+    const l = [
+      ['Ordre', (sens > 0 ? 'ACHAT' : 'VENTE') + ' ' + sym + ' (' + type + ')'],
+      ['Entrée', fmt(entree)],
+      ['Stop (SL)', fmt(stop)],
+      ['Objectif 2R (TP)', fmt(c2)],
+      ['Objectif 3R (TP)', fmt(c3)],
+      ['Distance du stop', fmt(dist)],
+      ['Risque', risque.toFixed(2) + ' $'],
+      ['Taille', taille]
+    ];
+    texte = l.map(x => x[0] + ' : ' + x[1]).join('\n');
+    $('recTxt').innerHTML = l.map(x => '<b>' + x[0] + '</b> : ' + x[1]).join('<br>') +
+      '<div class="petit" style="margin-top:8px">Taille calculée avec un contrat de ' + (contrat ? contrat.toLocaleString('fr-FR') : '1') + '. Vérifie la taille de contrat de ce produit chez XM.</div>';
+    fen.style.display = 'flex';
+  }
+
+  const avant = afficherIdees;
+  afficherIdees = function(){
+    avant();
+    $('idees').querySelectorAll('.idee').forEach(el => {
+      const bs = el.querySelectorAll('button[onclick^="prendre"]');
+      if(bs.length < 2) return;
+      const lire = b => b.getAttribute('onclick').match(/prendre\(([^)]*)\)/)[1].split(',');
+      const a = lire(bs[0]), c = lire(bs[1]);
+      const b = document.createElement('button');
+      b.textContent = '📋 Récap ordre';
+      b.onclick = () => afficher(+a[0], +a[1], +a[2], +a[3], +c[3], a[5].replace(/'/g, ''));
+      el.appendChild(b);
+    });
+  };
+})();
+  /* ===== Break-even (automatique et manuel) ===== */
+(function(){
+  let cfg = { on:false, niv:1.5, depuis:0 };
+  try{ cfg = Object.assign(cfg, JSON.parse(localStorage.getItem('smcBE')) || {}); }catch(e){}
+  const sauverCfg = () => { try{ localStorage.setItem('smcBE', JSON.stringify(cfg)); }catch(e){} };
+
+  /* Fenêtre de configuration */
+  const fen = document.createElement('div');
+  fen.style.cssText = 'display:none;position:fixed;inset:0;z-index:140;background:rgba(0,0,0,.65);align-items:center;justify-content:center;padding:16px';
+  fen.innerHTML = '<div style="background:#141c2e;border:1px solid #2c3a5e;border-radius:12px;padding:16px;max-width:320px;width:100%;text-align:center"><p style="margin:0 0 10px;font-size:16px">Niveau de déclenchement (en R)</p><input id="beNiv" type="text" inputmode="decimal" style="width:100px;padding:10px;font-size:16px;text-align:center;border-radius:8px;border:1px solid #2c3a5e;background:#0e1628;color:#e6ebf5"><div class="petit" style="margin:10px 0">Quand le prix atteint ce niveau, le stop passe automatiquement à l’entrée.</div><div class="rangee" style="justify-content:center"><button id="beOk">Valider et activer</button><button id="beAn">Annuler</button></div></div>';
+  document.body.appendChild(fen);
+  $('beAn').onclick = () => { fen.style.display = 'none'; };
+
+  /* Carte */
+  const carte = document.createElement('div');
+  carte.className = 'carte';
+  carte.innerHTML = '<h3>🛡 Break-even</h3><div class="rangee"><button id="beCfg"></button></div><div id="beInfo" class="petit" style="margin-top:6px"></div>';
+  $('journal').parentNode.insertAdjacentElement('beforebegin', carte);
+
+  function majCarte(){
+    $('beCfg').textContent = cfg.on ? '⏹ Désactiver le break-even auto' : '⚙️ Configurer le break-even auto';
+    $('beCfg').classList.toggle('actif', cfg.on);
+    $('beInfo').textContent = cfg.on
+      ? 'Activé : le stop passe à l’entrée à ' + cfg.niv + 'R (positions ouvertes du journal démo).'
+      : 'Désactivé. Pour un déplacement manuel, utilise le bouton 🛡 sous une position ouverte du journal.';
+  }
+  $('beCfg').onclick = () => {
+    if(cfg.on){ cfg.on = false; sauverCfg(); majCarte(); toast('Break-even auto désactivé'); return; }
+    $('beNiv').value = cfg.niv;
+    fen.style.display = 'flex';
+  };
+  $('beOk').onclick = () => {
+    const v = parseFloat($('beNiv').value.replace(',', '.'));
+    if(!(v >= 0.1 && v <= 10)){ toast('⚠️ Choisis un niveau entre 0,1 et 10'); return; }
+    cfg.niv = v; cfg.on = true; cfg.depuis = Date.now(); sauverCfg();
+    fen.style.display = 'none'; majCarte();
+    toast('✔ Break-even auto activé à ' + v + 'R');
+    verifierPositions();
+  };
+  majCarte();
+
+  /* Vérification des positions avec break-even */
+  verifierPositions = async function(){
+    const j = chargerJournal(), touches = new Set(); let msg = '';
+    const syms = [...new Set(j.filter(p => p.etat === 'attente' || p.etat === 'ouvert').map(p => p.sym))];
+    for(const s of syms){
+      try{
+        const b = await chargerBougies(s, 5);
+        j.filter(p => p.sym === s && (p.etat === 'attente' || p.etat === 'ouvert')).forEach(p => {
+          for(const x of b){
+            if(x.t + 300000 <= p.t) continue;
+            if(p.etat === 'attente'){
+              if(x.l <= p.entree && x.h >= p.entree){ p.etat = 'ouvert'; touches.add(p.id); }
+              continue;
+            }
+            if(p.stop0 === undefined){ p.stop0 = p.stop; touches.add(p.id); }
+            const achat = p.sens > 0, tl = p.taille || 1;
+            const apresBE = !!(p.beT && x.t >= p.beT);
+            const stopAct = apresBE ? p.entree : p.stop0;
+            const stopTouche = achat ? x.l <= stopAct : x.h >= stopAct;
+            const cibleTouchee = achat ? x.h >= p.cible : x.l <= p.cible;
+            if(stopTouche){ p.etat = 'ferme'; p.res = apresBE ? 0 : -1*tl; touches.add(p.id); break; }
+            if(cibleTouchee){ p.etat = 'ferme'; p.res = p.rr*tl; touches.add(p.id); break; }
+            if(!p.beT && cfg.on && x.t >= cfg.depuis){
+              const r0 = Math.abs(p.entree - p.stop0);
+              const niveau = p.entree + (achat ? 1 : -1)*cfg.niv*r0;
+              if(achat ? x.h >= niveau : x.l <= niveau){
+                p.beT = x.t + 300000; p.stop = p.entree; p.r0 = r0;
+                touches.add(p.id); msg = '🛡 Break-even activé : ' + p.sym;
+              }
+            }
+          }
+        });
+      }catch(e){}
+    }
+    if(touches.size){
+      const j2 = chargerJournal();
+      j.filter(p => touches.has(p.id)).forEach(p => {
+        const q = j2.find(y => y.id === p.id);
+        if(q) Object.assign(q, p);
+      });
+      sauverJournal(j2);
+    }
+    if(msg) toast(msg);
+    afficherJournal();
+  };
+
+  /* Fermeture : le risque de départ sert de référence */
+  fermerOk = async function(id, part){
+    const j = chargerJournal(), p = j.find(x => x.id === id);
+    if(!p) return;
+    if(p.etat === 'attente'){ sauverJournal(j.filter(x => x.id !== id)); toast(t('annule')); afficherJournal(); return; }
+    let prix;
+    try{ const b = await chargerBougies(p.sym, 5); prix = b[b.length-1].c; }catch(e){ return; }
+    const risque = p.r0 || Math.abs(p.entree - (p.stop0 !== undefined ? p.stop0 : p.stop));
+    if(!risque) return;
+    const r = (p.sens > 0 ? prix - p.entree : p.entree - prix) / risque;
+    const taille = p.taille || 1;
+    if(part && taille > 0.5){
+      const rp = +(r*0.5).toFixed(2);
+      j.push({ ...p, id:Date.now(), taille:0.5, etat:'ferme', res:rp });
+      p.taille = taille - 0.5;
+      toast(t('pclos') + ' ' + (rp >= 0 ? '+' : '') + rp + 'R');
+    } else {
+      p.etat = 'ferme'; p.res = +(r*taille).toFixed(2);
+      toast(t('clos') + ' ' + (p.res >= 0 ? '+' : '') + p.res + 'R');
+    }
+    sauverJournal(j); afficherJournal();
+  };
+
+  /* Break-even manuel */
+  async function manuel(id){
+    const p0 = chargerJournal().find(x => x.id === id);
+    if(!p0 || p0.etat !== 'ouvert' || p0.beT) return;
+    let prix;
+    try{ const b = await chargerBougies(p0.sym, 5); prix = b[b.length-1].c; }catch(e){ toast('⚠️ Prix indisponible'); return; }
+    if(p0.sens > 0 ? prix <= p0.entree : prix >= p0.entree){ toast('⚠️ Le prix n’est pas encore en gain'); return; }
+    demander('Déplacer le stop à l’entrée (break-even) ?', () => {
+      const j = chargerJournal(), p = j.find(x => x.id === id);
+      if(!p || p.etat !== 'ouvert' || p.beT) return;
+      if(p.stop0 === undefined) p.stop0 = p.stop;
+      p.r0 = p.r0 || Math.abs(p.entree - p.stop0);
+      p.beT = Date.now(); p.stop = p.entree;
+      sauverJournal(j); afficherJournal(); toast('🛡 Break-even placé');
+    });
+  }
+
+  /* Affichage dans le journal */
+  const avantJ = afficherJournal;
+  afficherJournal = function(){
+    avantJ();
+    const liste = chargerJournal().slice().reverse().slice(0,30);
+    const lignes = [...$('journal').querySelectorAll(':scope > div.petit')];
+    if(!liste.length) return;
+    lignes.forEach((el, i) => {
+      const p = liste[i];
+      if(!p) return;
+      if(p.etat === 'ferme' && p.res === 0){
+        el.innerHTML = el.innerHTML.replace(t('perdu'), 'BREAK-EVEN');
+      }
+      if(p.etat === 'ouvert'){
+        if(p.beT){ el.insertAdjacentHTML('beforeend', ' 🛡 BE'); }
+        else {
+          const b = document.createElement('button');
+          b.textContent = '🛡 Break-even';
+          b.onclick = () => manuel(p.id);
+          el.appendChild(document.createTextNode(' '));
+          el.appendChild(b);
+        }
+      }
+    });
+  };
+  afficherJournal();
+})();
+  /* ===== Break-even : niveau libre, limité au gain en cours ===== */
+(function(){
+  const fen = document.createElement('div');
+  fen.style.cssText = 'display:none;position:fixed;inset:0;z-index:141;background:rgba(0,0,0,.65);align-items:center;justify-content:center;padding:16px';
+  fen.innerHTML = '<div style="background:#141c2e;border:1px solid #2c3a5e;border-radius:12px;padding:16px;max-width:320px;width:100%;text-align:center"><p id="mbG" style="margin:0 0 8px;font-size:16px;font-weight:700"></p><div class="petit" style="margin-bottom:8px">Place le stop à combien de R de gain ? (0 = à l’entrée)</div><input id="mbV" type="text" inputmode="decimal" style="width:100px;padding:10px;font-size:16px;text-align:center;border-radius:8px;border:1px solid #2c3a5e;background:#0e1628;color:#e6ebf5"><div class="rangee" style="margin-top:12px;justify-content:center"><button id="mbOk">Valider</button><button id="mbAn">Annuler</button></div></div>';
+  document.body.appendChild(fen);
+  $('mbAn').onclick = () => { fen.style.display = 'none'; };
+  let courant = null;
+
+  const rd = p => p.r0 || Math.abs(p.entree - (p.stop0 !== undefined ? p.stop0 : p.stop));
+
+  async function ouvrir(id){
+    const p = chargerJournal().find(x => x.id === id);
+    if(!p || p.etat !== 'ouvert') return;
+    let prix;
+    try{ const b = await chargerBougies(p.sym, 5); prix = b[b.length-1].c; }catch(e){ toast('⚠️ Prix indisponible'); return; }
+    const r0 = rd(p), s = p.sens > 0 ? 1 : -1;
+    const gain = (prix - p.entree)*s/r0, max = Math.floor(gain*10)/10;
+    if(max < 0.1){ toast('⚠️ Gain actuel trop faible : ' + gain.toFixed(2) + 'R'); return; }
+    courant = { id, max };
+    $('mbG').textContent = 'Gain actuel : ' + (gain >= 0 ? '+' : '') + gain.toFixed(2) + 'R (maximum ' + max + ')';
+    $('mbV').value = '';
+    fen.style.display = 'flex';
+  }
+
+  $('mbOk').onclick = () => {
+    const v = parseFloat($('mbV').value.replace(',', '.'));
+    if(!courant || isNaN(v) || v < 0 || v > courant.max){ toast('⚠️ Choisis entre 0 et ' + (courant ? courant.max : 0)); return; }
+    const j = chargerJournal(), p = j.find(x => x.id === courant.id);
+    if(!p || p.etat !== 'ouvert'){ fen.style.display = 'none'; return; }
+    const s = p.sens > 0 ? 1 : -1;
+    if(p.stop0 === undefined) p.stop0 = p.stop;
+    p.r0 = rd(p);
+    const nouveau = p.entree + s*v*p.r0;
+    const actuel = p.stopBE !== undefined ? p.stopBE : (p.beT ? p.entree : null);
+    if(actuel !== null && (nouveau - actuel)*s <= 0){ toast('⚠️ Le stop est déjà à ce niveau ou plus haut'); return; }
+    p.stopBE = nouveau; p.stop = nouveau; p.beT = Date.now();
+    sauverJournal(j); fen.style.display = 'none'; afficherJournal();
+    toast('🛡 Stop placé à ' + v + 'R');
+  };
+
+  /* Vérification des positions */
+  verifierPositions = async function(){
+    let cfg = { on:false, niv:1.5, depuis:0 };
+    try{ cfg = Object.assign(cfg, JSON.parse(localStorage.getItem('smcBE')) || {}); }catch(e){}
+    const j = chargerJournal(), touches = new Set(); let msg = '';
+    const syms = [...new Set(j.filter(p => p.etat === 'attente' || p.etat === 'ouvert').map(p => p.sym))];
+    for(const s of syms){
+      try{
+        const b = await chargerBougies(s, 5);
+        j.filter(p => p.sym === s && (p.etat === 'attente' || p.etat === 'ouvert')).forEach(p => {
+          for(const x of b){
+            if(x.t + 300000 <= p.t) continue;
+            if(p.etat === 'attente'){
+              if(x.l <= p.entree && x.h >= p.entree){ p.etat = 'ouvert'; touches.add(p.id); }
+              continue;
+            }
+            if(p.stop0 === undefined){ p.stop0 = p.stop; touches.add(p.id); }
+            const achat = p.sens > 0, tl = p.taille || 1, sg = achat ? 1 : -1;
+            const apresBE = !!(p.beT && x.t >= p.beT);
+            const niveauBE = p.stopBE !== undefined ? p.stopBE : p.entree;
+            const stopAct = apresBE ? niveauBE : p.stop0;
+            const stopTouche = achat ? x.l <= stopAct : x.h >= stopAct;
+            const cibleTouchee = achat ? x.h >= p.cible : x.l <= p.cible;
+            if(stopTouche){
+              p.etat = 'ferme'; touches.add(p.id);
+              p.res = apresBE ? +(((niveauBE - p.entree)*sg/rd(p))*tl).toFixed(2) : -1*tl;
+              break;
+            }
+            if(cibleTouchee){ p.etat = 'ferme'; p.res = p.rr*tl; touches.add(p.id); break; }
+            if(!p.beT && cfg.on && x.t >= cfg.depuis){
+              const r0 = Math.abs(p.entree - p.stop0);
+              const niveau = p.entree + sg*cfg.niv*r0;
+              if(achat ? x.h >= niveau : x.l <= niveau){
+                p.beT = x.t + 300000; p.stop = p.entree; p.r0 = r0;
+                touches.add(p.id); msg = '🛡 Break-even activé : ' + p.sym;
+              }
+            }
+          }
+        });
+      }catch(e){}
+    }
+    if(touches.size){
+      const j2 = chargerJournal();
+      j.filter(p => touches.has(p.id)).forEach(p => {
+        const q = j2.find(y => y.id === p.id);
+        if(q) Object.assign(q, p);
+      });
+      sauverJournal(j2);
+    }
+    if(msg) toast(msg);
+    afficherJournal();
+  };
+
+  /* Boutons du journal */
+  const avantJ = afficherJournal;
+  afficherJournal = function(){
+    avantJ();
+    const liste = chargerJournal().slice().reverse().slice(0,30);
+    [...$('journal').querySelectorAll(':scope > div.petit')].forEach((el, i) => {
+      const p = liste[i];
+      if(!p || p.etat !== 'ouvert') return;
+      [...el.querySelectorAll('button')].filter(b => b.textContent === '🛡 Break-even').forEach(b => b.remove());
+      const b = document.createElement('button');
+      b.textContent = p.beT ? '🛡 Remonter le stop' : '🛡 Break-even';
+      b.onclick = () => ouvrir(p.id);
+      el.appendChild(document.createTextNode(' '));
+      el.appendChild(b);
+    });
+  };
+  afficherJournal();
+})();
+  /* ===== Échelle de prix détaillée ===== */
+(function(){
+  const NB = 9; /* nombre de prix visé : augmente pour en avoir plus */
+  const avant = dessiner;
+  dessiner = function(){
+    avant();
+    if(etat.bougies.length < 5) return;
+    const g = geo(), W = g.W, H = g.H, zone = 66;
+    const Y = p => H - ((p - g.min)/(g.max - g.min))*H;
+
+    /* Pas "rond" : 1, 2, 2.5, 5 ou 10 fois une puissance de 10 */
+    const brut = (g.max - g.min)/NB, mag = Math.pow(10, Math.floor(Math.log10(brut)));
+    const pas = [1, 2, 2.5, 5, 10].map(m => m*mag).find(s => s >= brut) || 10*mag;
+
+    cx.save();
+    /* Efface les anciens prix */
+    cx.fillStyle = '#0e1628';
+    cx.fillRect(W - zone, 0, zone, H);
+
+    /* Lignes et prix */
+    cx.font = '10px sans-serif';
+    for(let v = Math.ceil(g.min/pas)*pas; v <= g.max; v += pas){
+      const y = Y(v);
+      if(y < 8 || y > H - 12) continue;
+      cx.strokeStyle = 'rgba(143,160,196,0.15)';
+      cx.setLineDash([2,4]);
+      cx.beginPath(); cx.moveTo(g.marge, y); cx.lineTo(W - zone, y); cx.stroke();
+      cx.setLineDash([]);
+      cx.fillStyle = '#8fa0c4';
+      cx.fillText(fmt(v), W - zone + 4, y + 3);
+    }
+
+    /* Prix actuel */
+    const c = etat.bougies[etat.bougies.length-1].c, y = Y(c);
+    if(y >= 0 && y <= H){
+      cx.fillStyle = '#f5c542';
+      cx.fillRect(W - zone, y - 8, zone, 16);
+      cx.fillStyle = '#04121f';
+      cx.font = 'bold 11px sans-serif';
+      cx.fillText(fmt(c), W - zone + 4, y + 4);
+    }
+    cx.restore();
+  };
+  dessiner();
+})();
 (function(){
   appliquer();
   if(HASH && localStorage.getItem('smcOk') === HASH){ demarrer(); return; }
