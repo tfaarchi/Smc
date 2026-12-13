@@ -970,7 +970,7 @@ setInterval(async () => {
 
   window.addEventListener('touchstart', e => {
     y0 = null;
-    if(e.target !== cv || e.touches.length !== 1) return;
+    if((e.target !== cv && e.target.id !== 'zoneprix') || e.touches.length !== 1) return;
     const r = cv.getBoundingClientRect();
     if(e.touches[0].clientX - r.left < r.width - 70) return;
     y0 = e.touches[0].clientY;
@@ -1339,7 +1339,7 @@ setInterval(async () => {
     zone.innerHTML = '<div class="tradingview-widget-container" style="height:100%"><div class="tradingview-widget-container__widget" style="height:100%"></div></div>';
     const script = document.createElement('script');
     script.src = 'https://s3.tradingview.com/external-embedding/embed-widget-advanced-chart.js';
-    script.textContent = JSON.stringify({ autosize:true, symbol:symbole, interval:unite, theme:'dark', timezone:'Europe/Istanbul', locale:'fr' });
+    script.textContent = JSON.stringify({ autosize:true, symbol:symbole, interval:unite, theme:'dark', timezone:'Europe/Istanbul', locale:'fr', hide_volume:true });
     zone.firstChild.appendChild(script);
   }
 
@@ -1351,6 +1351,65 @@ setInterval(async () => {
     if(ouvert) charger(); else zone.innerHTML = '';
   };
   setInterval(charger, 1000);
+})();
+  const CLE_TD = '9c39608e609a4209bf324d847f1ef8f8';
+const TD = { XAUUSD:'XAU/USD', EURUSD:'EUR/USD', GBPUSD:'GBP/USD', AUDUSD:'AUD/USD' };
+const TDTF = { 1:'1min', 5:'5min', 15:'15min', 30:'30min', 60:'1h', 120:'2h', 240:'4h', 1440:'1day' };
+const DUREE = { 1:60, 5:120, 15:120, 30:180, 60:240, 120:300, 240:600, 1440:1800 };
+const memoire = {}, attente = {};
+
+async function chargerBinance(symbole, tf){
+  const url = 'https://api.binance.com/api/v3/klines?symbol=' + BINANCE[symbole] + '&interval=' + BINTF[tf] + '&limit=500';
+  const rep = await fetch(url);
+  if(!rep.ok) throw new Error('HTTP ' + rep.status);
+  const d = await rep.json();
+  return d.map(k => ({ t:k[0], o:+k[1], h:+k[2], l:+k[3], c:+k[4] }));
+}
+
+async function chargerBougies(symbole, tf){
+  if(!TD[symbole] || !TDTF[tf]) return chargerBinance(symbole, tf);
+  const cle = symbole + '|' + tf, m = memoire[cle];
+  if(m && Date.now() - m.t < (DUREE[tf] || 300)*1000) return m.d;
+  if(attente[cle]) return attente[cle];
+  attente[cle] = (async () => {
+    try{
+      const url = 'https://api.twelvedata.com/time_series?symbol=' + encodeURIComponent(TD[symbole]) + '&interval=' + TDTF[tf] + '&outputsize=500&order=asc&timezone=UTC&apikey=' + CLE_TD;
+      const rep = await fetch(url), j = await rep.json();
+      if(j.status === 'error' || !j.values) throw new Error(j.message || 'Twelve Data');
+      const d = j.values.map(v => ({
+        t: Date.parse(v.datetime.length > 10 ? v.datetime.replace(' ', 'T') + 'Z' : v.datetime + 'T00:00:00Z'),
+        o:+v.open, h:+v.high, l:+v.low, c:+v.close
+      }));
+      memoire[cle] = { t:Date.now(), d };
+      return d;
+    } finally { delete attente[cle]; }
+  })();
+  return attente[cle];
+}
+
+(function(){
+  const b = document.createElement('button');
+  b.textContent = '🔄';
+  $('zr').insertAdjacentElement('beforebegin', b);
+  b.onclick = () => { Object.keys(memoire).forEach(k => delete memoire[k]); actualiser(); };
+})();
+  (function(){
+  const enveloppe = document.createElement('div');
+  enveloppe.style.position = 'relative';
+  cv.parentNode.insertBefore(enveloppe, cv);
+  enveloppe.appendChild(cv);
+  const zone = document.createElement('div');
+  zone.id = 'zoneprix';
+  zone.style.cssText = 'position:absolute;top:0;right:0;bottom:0;width:70px;touch-action:none';
+  enveloppe.appendChild(zone);
+  const majTouch = () => {
+    const selection = $('sp') && $('sp').parentNode.style.display !== 'none';
+    cv.style.touchAction = (dessin.mode || selection) ? 'none' : 'pan-y';
+  };
+  const avant = dessiner;
+  dessiner = function(){ avant(); majTouch(); };
+  document.addEventListener('click', () => setTimeout(majTouch, 0));
+  majTouch();
 })();
   async function actualiser(){
   try{
