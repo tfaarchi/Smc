@@ -1040,7 +1040,7 @@ setInterval(async () => {
 })();
   /* ===== Marque de la bougie de confirmation ===== */
 (function(){
-  const NOMS = {5:'M5',15:'M15',30:'M30',60:'H1',120:'H2',240:'H4',1440:'D1'};
+    const NOMS = {1:'M1',3:'M3',5:'M5',15:'M15',30:'M30',60:'H1',120:'H2',240:'H4',360:'H6',480:'H8',720:'H12',1440:'D1',4320:'D3',10080:'W1',43200:'MN'};
   const avant = dessiner;
   dessiner = function(){
     avant();
@@ -1217,6 +1217,140 @@ setInterval(async () => {
     $('journal').firstElementChild.insertAdjacentElement('afterend', ligne);
   };
   afficherJournal();
+})();
+  /* ===== Recherche sur Internet ===== */
+(function(){
+  const rangee = document.createElement('div');
+  rangee.className = 'rangee barre';
+  const champ = document.createElement('input');
+  champ.type = 'search';
+  champ.placeholder = '🔎 Rechercher sur Internet';
+  champ.style.cssText = 'flex:1;min-width:0;padding:9px 10px;font-size:15px;border-radius:8px;border:1px solid #2c3a5e;background:#141c2e;color:#e6ebf5';
+  const bouton = document.createElement('button');
+  bouton.textContent = 'Chercher';
+  const chercher = () => {
+    const q = champ.value.trim();
+    if(q) window.open('https://www.google.com/search?q=' + encodeURIComponent(q), '_blank', 'noopener');
+  };
+  bouton.onclick = chercher;
+  champ.onkeydown = e => { if(e.key === 'Enter') chercher(); };
+  rangee.append(champ, bouton);
+  document.querySelector('header').insertAdjacentElement('afterend', rangee);
+})();
+  /* ===== Roulette des unités de temps ===== */
+(function(){
+  Object.assign(BINTF, {1:'1m',3:'3m',360:'6h',480:'8h',720:'12h',4320:'3d',10080:'1w',43200:'1M'});
+  const NOMS = {1:'M1',3:'M3',5:'M5',15:'M15',30:'M30',60:'H1',120:'H2',240:'H4',360:'H6',480:'H8',720:'H12',1440:'D1',4320:'D3',10080:'W1',43200:'MN'};
+  const TOUS = Object.keys(NOMS).map(Number);
+  let choix = [5,15,30,60,120,240,1440];
+  try{ choix = JSON.parse(localStorage.getItem('smcTfs')) || choix; }catch(e){}
+
+  const ancienne = document.querySelector('[data-tf]').closest('.rangee');
+  ancienne.style.display = 'none';
+  const rangee = document.createElement('div');
+  rangee.className = 'rangee';
+  rangee.style.marginTop = '8px';
+  rangee.innerHTML = '<button id="roue" class="actif" style="touch-action:none;min-width:110px"></button><button id="reglTf">⚙️ Choisir</button>';
+  ancienne.insertAdjacentElement('afterend', rangee);
+
+  const fenetre = document.createElement('div');
+  fenetre.style.cssText = 'display:none;position:fixed;inset:0;z-index:110;background:rgba(0,0,0,.6);align-items:center;justify-content:center';
+  fenetre.innerHTML = '<div style="background:#141c2e;border-radius:12px;padding:14px;width:240px;max-height:75vh;overflow:auto"></div>';
+  document.body.appendChild(fenetre);
+  const boite = fenetre.firstChild;
+  const fermerF = () => { fenetre.style.display = 'none'; };
+  fenetre.onclick = e => { if(e.target === fenetre) fermerF(); };
+
+  const nommer = () => { $('roue').textContent = '⇅ ' + NOMS[etat.tf]; };
+  const prendreTf = tf => { etat.tf = tf; nommer(); actualiser(); };
+  const element = (balise, texte) => {
+    const e = document.createElement(balise);
+    e.textContent = texte;
+    e.style.cssText = 'display:block;width:100%;margin:6px 0;padding:8px';
+    boite.appendChild(e);
+    return e;
+  };
+
+  function liste(){
+    boite.innerHTML = '';
+    choix.forEach(tf => {
+      const b = element('button', NOMS[tf]);
+      b.classList.toggle('actif', tf === etat.tf);
+      b.onclick = () => { fermerF(); prendreTf(tf); };
+    });
+    fenetre.style.display = 'flex';
+  }
+
+  $('reglTf').onclick = () => {
+    boite.innerHTML = '';
+    TOUS.forEach(tf => {
+      const l = element('label', ' ' + NOMS[tf]);
+      const c = document.createElement('input');
+      c.type = 'checkbox'; c.value = tf; c.checked = choix.includes(tf);
+      l.prepend(c);
+    });
+    element('button', 'Valider').onclick = () => {
+      const coches = [...boite.querySelectorAll('input:checked')].map(c => +c.value);
+      if(!coches.length) return;
+      choix = coches;
+      try{ localStorage.setItem('smcTfs', JSON.stringify(choix)); }catch(e){}
+      fermerF();
+    };
+    fenetre.style.display = 'flex';
+  };
+
+  let y0 = null, depart = 0, tourne = false, vise = 60;
+  const roue = $('roue');
+  roue.addEventListener('touchstart', e => {
+    y0 = e.touches[0].clientY; tourne = false; vise = etat.tf;
+    depart = Math.max(0, choix.indexOf(etat.tf));
+  }, { passive:true });
+  roue.addEventListener('touchmove', e => {
+    const pas = Math.round((y0 - e.touches[0].clientY)/30);
+    if(pas) tourne = true;
+    if(!tourne) return;
+    vise = choix[Math.max(0, Math.min(choix.length-1, depart + pas))];
+        vise = choix[(depart + pas + choix.length * 100) % choix.length];
+    roue.textContent = '⇅ ' + NOMS[vise];
+  }, { passive:true });
+  roue.addEventListener('touchend', () => { if(tourne) prendreTf(vise); });
+  roue.onclick = () => { if(!tourne) liste(); tourne = false; };
+  nommer();
+})();
+  /* ===== Graphique TradingView ===== */
+(function(){
+  const bouton = document.createElement('button');
+  bouton.textContent = '📈 TradingView';
+  const rangee = document.createElement('div');
+  rangee.className = 'rangee barre';
+  rangee.appendChild(bouton);
+  const zone = document.createElement('div');
+  zone.style.cssText = 'display:none;height:60vh';
+  cv.parentNode.insertBefore(rangee, cv);
+  cv.parentNode.insertBefore(zone, cv);
+  let ouvert = false, cle = '';
+
+  function charger(){
+    if(!ouvert || cle === etat.symbole + etat.tf) return;
+    cle = etat.symbole + etat.tf;
+    const s = etat.symbole;
+    const symbole = ['XAUUSD','EURUSD','GBPUSD','AUDUSD'].includes(s) ? 'OANDA:' + s : 'BINANCE:' + s + 'T';
+    const unite = {1440:'D',4320:'3D',10080:'W',43200:'M'}[etat.tf] || String(etat.tf);
+    zone.innerHTML = '<div class="tradingview-widget-container" style="height:100%"><div class="tradingview-widget-container__widget" style="height:100%"></div></div>';
+    const script = document.createElement('script');
+    script.src = 'https://s3.tradingview.com/external-embedding/embed-widget-advanced-chart.js';
+    script.textContent = JSON.stringify({ autosize:true, symbol:symbole, interval:unite, theme:'dark', timezone:'Europe/Istanbul', locale:'fr' });
+    zone.firstChild.appendChild(script);
+  }
+
+  bouton.onclick = () => {
+    ouvert = !ouvert;
+    zone.style.display = ouvert ? 'block' : 'none';
+    bouton.classList.toggle('actif', ouvert);
+    cle = '';
+    if(ouvert) charger(); else zone.innerHTML = '';
+  };
+  setInterval(charger, 1000);
 })();
   async function actualiser(){
   try{
