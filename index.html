@@ -530,12 +530,12 @@ cv.addEventListener('touchstart', e => {
     if(txt){ dessin.notes.push({ sym:etat.symbole, type:'texte', pts:[q], txt }); sauverNotes(); dessiner(); }
     return;
   }
-  dessin.cur = { sym:etat.symbole, type:dessin.mode, pts:[q, q] };
+  dessin.cur = { sym:etat.symbole, type:dessin.mode, pts:[q, q], col:window.couleurNote };
 }, {passive:true});
 cv.addEventListener('touchmove', e => {
   if(!dessin.cur || e.touches.length !== 1) return;
   const q = ptDe(e);
-  if(dessin.cur.type === 'libre') dessin.cur.pts.push(q); else dessin.cur.pts[1] = q;
+  if(dessin.cur.type === 'libre') dessin.cur.pts.push(q); else dessin.cur.pts[1] = dessin.cur.type === 'hline' ? { t:q.t, p:dessin.cur.pts[0].p } : q;
   dessiner();
 }, {passive:true});
 cv.addEventListener('touchend', () => {
@@ -564,10 +564,10 @@ cv.addEventListener('touchend', () => {
   const Y = p => H - ((p - g.min)/(g.max - g.min))*H;
   cx.save(); cx.strokeStyle = cx.fillStyle = '#ffd54f'; cx.lineWidth = 2; cx.font = 'bold 12px sans-serif';
   dessin.notes.filter(n => n.sym === etat.symbole).concat(dessin.cur ? [dessin.cur] : []).forEach(n => {
-    const a = n.pts[0], b = n.pts[1] || a, x1 = X(a.t), y1 = Y(a.p), x2 = X(b.t), y2 = Y(b.p);
+    const a = n.pts[0], b = n.pts[1] || a, x1 = X(a.t), y1 = Y(a.p), x2 = X(b.t), y2 = Y(b.p); cx.strokeStyle = cx.fillStyle = n.col || '#ffd54f';
     if(n.type === 'texte'){ cx.fillText(n.txt, x1, y1); return; }
     cx.beginPath();
-    if(n.type === 'hline'){ cx.moveTo(g.marge, y1); cx.lineTo(W, y1); cx.stroke(); cx.fillText(fmt(a.p), W-62, y1-3); return; }
+    if(n.type === 'hline'){ cx.moveTo(x1, y1); cx.lineTo(x2, y1); cx.stroke(); return; }
     if(n.type === 'vline'){ cx.moveTo(x1, 0); cx.lineTo(x1, H); cx.stroke(); return; }
     if(n.type === 'rect'){ cx.globalAlpha = 0.18; cx.fillRect(x1, y1, x2-x1, y2-y1); cx.globalAlpha = 1; cx.strokeRect(x1, y1, x2-x1, y2-y1); return; }
     if(n.type === 'rayon'){
@@ -621,7 +621,7 @@ cv.addEventListener('touchend', () => {
   barre.innerHTML = '<button id="sm">➖</button><button id="sp">➕</button><button id="sd">🗑</button><button id="sok">✔</button>';
   $('mx').parentNode.insertAdjacentElement('afterend', barre);
 
-  const choisir = n => { sel = n; barre.style.display = n ? 'flex' : 'none'; dessiner(); };
+  const choisir = n => { sel = n; window.noteSel = n; barre.style.display = n ? 'flex' : 'none'; dessiner(); };
   const reperes = () => {
     const g = geo();
     return {
@@ -658,8 +658,8 @@ cv.addEventListener('touchend', () => {
     const pts = sel.type === 'libre' ? [sel.pts[0], sel.pts[sel.pts.length-1]] : unPoint(sel) ? [sel.pts[0]] : sel.pts;
     cx.save(); cx.fillStyle = '#fff'; cx.strokeStyle = '#4da3ff'; cx.lineWidth = 3;
     pts.forEach(q => {
-      const x = sel.type === 'hline' ? g.W/2 : X(q.t), y = sel.type === 'vline' ? g.H/2 : Y(q.p);
-      cx.beginPath(); cx.arc(x, y, 7, 0, 7); cx.fill(); cx.stroke();
+      const x = X(q.t), y = sel.type === 'vline' ? g.H/2 : Y(sel.type === 'hline' ? sel.pts[0].p : q.p);
+      cx.beginPath(); cx.arc(x, y, 11, 0, 7); cx.fill(); cx.stroke();
     });
     cx.restore();
   };
@@ -673,7 +673,7 @@ cv.addEventListener('touchend', () => {
   function touche(n,x,y){
     const { X, Y } = reperes();
     const a = n.pts[0], b = n.pts[1] || a, x1 = X(a.t), y1 = Y(a.p), x2 = X(b.t), y2 = Y(b.p), M = 16;
-    if(n.type === 'hline') return Math.abs(y-y1) < M;
+    if(n.type === 'hline') return distSeg(x,y,x1,y1,x2,y1,false) < M;
     if(n.type === 'vline') return Math.abs(x-x1) < M;
     if(n.type === 'texte'){ const k = n.ech || 1; return x > x1-M && x < x1 + n.txt.length*8*k + M && y > y1 - 14*k - M && y < y1 + M; }
     if(n.type === 'rect') return x > Math.min(x1,x2)-M && x < Math.max(x1,x2)+M && y > Math.min(y1,y2)-M && y < Math.max(y1,y2)+M;
@@ -707,8 +707,8 @@ cv.addEventListener('touchend', () => {
     const { x, y } = position(e), { X, Y } = reperes();
     let poignee = -1;
     if(sel && !unPoint(sel) && sel.type !== 'libre')
-      poignee = sel.pts.findIndex(q => Math.hypot(x - X(q.t), y - Y(q.p)) < 22);
-    const n = poignee >= 0 ? sel : dessin.notes.filter(n => n.sym === etat.symbole).reverse().find(n => touche(n,x,y));
+      poignee = sel.pts.findIndex(q => Math.hypot(x - X(q.t), y - Y(q.p)) < 50);
+    if(poignee < 0 && sel && sel.type === 'hline'){       const xa = X(sel.pts[0].t), xb = X(sel.pts[1].t), yl = Y(sel.pts[0].p);       const ext = Math.min(70, Math.abs(xb - xa)/3);       if(Math.abs(y - yl) < 50 && (Math.abs(x - xa) < ext + 30 || Math.abs(x - xb) < ext + 30))         poignee = Math.abs(x - xa) <= Math.abs(x - xb) ? 0 : 1;     }     const n = poignee >= 0 ? sel : dessin.notes.filter(n => n.sym === etat.symbole).reverse().find(n => touche(n,x,y));
     if(!n){ geste = { type:'vide', x, y }; return; }
     choisir(n);
     geste = { type:poignee >= 0 ? 'poignee' : 'deplacer', i:poignee, q:ptDe(e), pts:copie(n.pts) };
@@ -730,9 +730,9 @@ cv.addEventListener('touchend', () => {
       else if(!unPoint(sel)) sel.pts = echelle(geste.pts, k);
     } else if(geste.type !== 'pince' && e.touches.length === 1){
       const q = ptDe(e);
-      if(geste.type === 'poignee') sel.pts[geste.i] = q;
+      if(geste.type === 'poignee') sel.pts[geste.i] = sel.type === 'hline' ? { t:q.t, p:sel.pts[0].p } : q;
       else {
-        const dt = sel.type === 'hline' ? 0 : q.t - geste.q.t, dp = sel.type === 'vline' ? 0 : q.p - geste.q.p;
+        const dt = q.t - geste.q.t, dp = sel.type === 'vline' ? 0 : q.p - geste.q.p;
         sel.pts = geste.pts.map(p => ({ t:p.t+dt, p:p.p+dp }));
       }
     }
@@ -1430,7 +1430,65 @@ async function chargerBougies(symbole, tf){
     $('idees').innerHTML = '<span class="petit">' + t('err') + ' : ' + e.message + '</span>';
   }
 }
-
+var numeroMaj = 0, cleMaj = '';
+async function actualiser(){
+  const n = ++numeroMaj, sym = etat.symbole, tf = etat.tf;
+  if(sym + '|' + tf !== cleMaj){
+    cleMaj = sym + '|' + tf;
+    etat.bougies = []; etat.zones = []; etat.idees = []; etat.fibo = null;
+    $('prix').textContent = '--';
+    dessiner();
+  }
+  const perime = () => n !== numeroMaj || sym !== etat.symbole || tf !== etat.tf;
+  try{
+    const h1 = await chargerBougies(sym, 60);
+    const bougies = (tf === 60) ? h1 : await chargerBougies(sym, tf);
+    if(perime()) return;
+    let zones = detecterFVG(h1).concat(detecterOB(h1));
+    zones = zones.concat(detecterBPR(zones.filter(z => z.type === 'FVG')));
+    zones = zones.filter(z => estIntacte(z, h1)).map(z => ({ ...z, t: h1[z.i].t }));
+    zones = zones.filter(z => memeJour(z.t));
+    zones = zones.filter(z => filtre.type === 'TOUT' || z.type === filtre.type);
+    etat.bougies = bougies.slice();
+    etat.zones = zones.slice(-8);
+    const prix = bougies[bougies.length-1].c;
+    etat.fibo = calculerFibo(h1);
+    etat.idees = construireIdees(etat.zones, prix, etat.fibo);
+    $('prix').textContent = fmt(prix);
+    dessiner(); afficherIdees(); calculerRisque(); verifierAlertes(prix); verifierPositions();
+  }catch(e){
+    if(!perime()) $('idees').innerHTML = '<span class="petit">' + t('err') + ' : ' + e.message + '</span>';
+  }
+}
+  async function chargerBinance(symbole, tf){
+  const paire = BINANCE[symbole];
+  const lire = async url => {
+    const c = new AbortController(), m = setTimeout(() => c.abort(), 7000);
+    try{
+      const r = await fetch(url, { signal:c.signal });
+      if(!r.ok) throw new Error('HTTP ' + r.status);
+      return await r.json();
+    } finally { clearTimeout(m); }
+  };
+  const bougie = k => ({ t:+k[0], o:+k[1], h:+k[2], l:+k[3], c:+k[4] });
+  const fin = '/api/v3/klines?symbol=' + paire + '&interval=' + BINTF[tf] + '&limit=500';
+  const BY = {1:'1',3:'3',5:'5',15:'15',30:'30',60:'60',120:'120',240:'240',360:'360',720:'720',1440:'D',10080:'W',43200:'M'};
+  const OK = {1:'1m',3:'3m',5:'5m',15:'15m',30:'30m',60:'1H',120:'2H',240:'4H',360:'6Hutc',720:'12Hutc',1440:'1Dutc',4320:'3Dutc',10080:'1Wutc',43200:'1Mutc'};
+  const sources = [
+    async () => (await lire('https://data-api.binance.vision' + fin)).map(bougie),
+    async () => (await lire('https://api.binance.com' + fin)).map(bougie),
+    async () => (await lire('https://api.bybit.com/v5/market/kline?category=spot&symbol=' + paire + '&interval=' + BY[tf] + '&limit=500')).result.list.map(bougie).reverse(),
+    async () => (await lire('https://www.okx.com/api/v5/market/candles?instId=' + paire.replace('USDT','') + '-USDT&bar=' + OK[tf] + '&limit=300')).data.map(bougie).reverse()
+  ];
+  for(const source of sources){
+    try{
+      const d = await source();
+      if(d.length > 4) return d;
+    }catch(e){}
+  }
+  throw new Error('Aucune source de prix ne répond pour ' + symbole);
+}
+  Object.assign(TD, {BTCUSD:'BTC/USD', ETHUSD:'ETH/USD', BNBUSD:'BNB/USD', SOLUSD:'SOL/USD', XRPUSD:'XRP/USD', ADAUSD:'ADA/USD', DOGEUSD:'DOGE/USD', LTCUSD:'LTC/USD'});
 async function sha(x){
   const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('smc:' + x));
   return Array.from(new Uint8Array(b)).map(v => v.toString(16).padStart(2,'0')).join('');
@@ -1506,18 +1564,18 @@ window.addEventListener('resize', dessiner);
   $('sortir').onclick = () => demander(t('qdec'), () => { try{ localStorage.removeItem('smcOk'); }catch(e){} location.reload(); });
 
 (function(){
-  cv.style.touchAction = 'none';
-  let dx0 = 0, dy0 = 0, nb0 = 80, vz0 = 1, x0 = null, dec0 = 0, deux = false;
+  cv.style.touchAction = 'pan-y';
+  let dx0 = 0, dy0 = 0, nb0 = 80, vz0 = 1, x0 = null, dec0 = 0, deux = false, axe = 'hv';
   const d = q => [Math.max(30, Math.abs(q[0].clientX - q[1].clientX)), Math.max(30, Math.abs(q[0].clientY - q[1].clientY))];
   cv.addEventListener('touchstart', e => {
-    if(e.touches.length === 2){ [dx0,dy0] = d(e.touches); nb0 = vue.nb; vz0 = vue.vz; x0 = null; deux = true; }
+    if(e.touches.length === 2){ [dx0,dy0] = d(e.touches); nb0 = vue.nb; vz0 = vue.vz; x0 = null; deux = true;       const rx = Math.abs(e.touches[0].clientX - e.touches[1].clientX);       const ry = Math.abs(e.touches[0].clientY - e.touches[1].clientY);       axe = ry < rx*0.6 ? 'h' : rx < ry*0.6 ? 'v' : 'hv'; }
     else if(e.touches.length === 1 && !dessin.mode){ x0 = e.touches[0].clientX; dec0 = vue.decal; deux = false; }
   }, {passive:true});
   cv.addEventListener('touchmove', e => {
     if(e.touches.length === 2 && deux){
       const [dx,dy] = d(e.touches);
-      vue.nb = Math.round(Math.min(300, Math.max(15, nb0*dx0/dx)));
-      vue.vz = Math.min(8, Math.max(0.3, vz0*dy/dy0));
+      if(axe !== 'v') vue.nb = Math.round(Math.min(300, Math.max(15, nb0*dx0/dx)));
+      if(axe !== 'h') vue.vz = Math.min(8, Math.max(0.3, vz0*dy/dy0));
     } else if(e.touches.length === 1 && x0 !== null){
       vue.decal = Math.max(-Math.round(vue.nb*0.7), Math.round(dec0 + (e.touches[0].clientX - x0) / (cv.clientWidth/vue.nb)));
     }
@@ -2060,6 +2118,423 @@ window.addEventListener('resize', dessiner);
     else $('pe').textContent = t('bad');
   };
 })();
+  /* ===== Or et forex en direct (biquote) ===== */
+(function(){
+  const PAIRES = ['XAUUSD','EURUSD','GBPUSD','AUDUSD'];
+  let vif = null, occupe = false;
+
+  const avant = dessiner;
+  dessiner = function(){
+    const base = etat.bougies;
+    const dur = etat.tf*60000;
+    if(vif && vif.sym === etat.symbole && vif.tf === etat.tf && base.length && Date.now() - vif.recu < 15000){
+      const copie = base.slice(), der = copie[copie.length-1], p = vif.p;
+      if(vif.t < der.t + dur) copie[copie.length-1] = { t:der.t, o:der.o, h:Math.max(der.h, vif.h), l:Math.min(der.l, vif.l), c:p };
+      else copie.push({ t:vif.t, o:vif.o, h:vif.h, l:vif.l, c:p });
+      etat.bougies = copie;
+      avant();
+      etat.bougies = base;
+      $('prix').textContent = fmt(p) + ' ●';
+    } else avant();
+  };
+
+  setInterval(async () => {
+    const sym = etat.symbole, tf = etat.tf;
+    if(occupe || document.hidden || !PAIRES.includes(sym)) return;
+    if(window.marcheFerme && window.marcheFerme(sym)) return;
+    occupe = true;
+    try{
+      const j = await (await fetch('https://biquote.io/api/' + sym, { cache:'no-store' })).json();
+      const p = +j.mid;
+      if(p > 0 && !j.stale){
+        const dur = tf*60000, t = Math.floor(Date.now()/dur)*dur;
+        if(vif && vif.sym === sym && vif.tf === tf && vif.t === t){
+          vif.h = Math.max(vif.h, p); vif.l = Math.min(vif.l, p); vif.p = p; vif.recu = Date.now();
+        } else vif = { sym, tf, t, o:p, h:p, l:p, p, recu:Date.now() };
+        if(etat.symbole === sym) dessiner();
+      }
+    }catch(e){}
+    occupe = false;
+  }, 2000);
+})();
+/* ===== Zoom horizontal sur l'échelle des dates ===== */ (function(){   const z = document.createElement('div');   z.id = 'zonedate';   z.style.cssText = 'position:absolute;left:0;right:70px;bottom:0;height:30px;touch-action:none';   cv.parentNode.appendChild(z);   let x0 = null, nb0 = 80;   z.addEventListener('touchstart', e => {     if(e.touches.length !== 1) return;     x0 = e.touches[0].clientX; nb0 = vue.nb;   }, { passive:true });   z.addEventListener('touchmove', e => {     if(x0 === null || e.touches.length !== 1) return;     const ecart = e.touches[0].clientX - x0;     vue.nb = Math.round(Math.min(300, Math.max(15, nb0*Math.exp(-ecart/150))));     dessiner();   }, { passive:true });   const fin = () => { x0 = null; };   z.addEventListener('touchend', fin, { passive:true });   z.addEventListener('touchcancel', fin, { passive:true }); })(); 
+/* ===== Prix des traits horizontaux sur l'échelle + couleurs ===== */
+(function(){
+  const COULEURS = { '🟡':'#ffd54f', '🔴':'#ff5c5c', '🟢':'#00e676', '🔵':'#4da3ff', '⚪':'#ffffff', '🟣':'#c58bff', '🟠':'#ff9f43' };
+  const liste = document.createElement('select');
+  liste.innerHTML = '<option value="">🎨</option>' + Object.entries(COULEURS).map(([e,c]) => '<option value="' + c + '">' + e + '</option>').join('');
+  $('sd').parentNode.appendChild(liste);
+  liste.onchange = () => {
+    if(!liste.value) return;
+    window.couleurNote = liste.value;
+    if(window.noteSel){ window.noteSel.col = liste.value; sauverNotes(); dessiner(); }
+    liste.value = '';
+  };
+  const avant = dessiner;
+  dessiner = function(){
+    avant();
+    if(etat.bougies.length < 5) return;
+    const g = geo(), zone = 66;
+    cx.save(); cx.font = 'bold 11px sans-serif';
+    const traits = dessin.notes.filter(n => n.sym === etat.symbole && n.type === 'hline');
+    if(dessin.cur && dessin.cur.type === 'hline') traits.push(dessin.cur);
+    traits.forEach(n => {
+      const y = g.H - ((n.pts[0].p - g.min)/(g.max - g.min))*g.H;
+      if(y < 0 || y > g.H) return;
+      cx.fillStyle = n.col || '#ffd54f';
+      cx.fillRect(g.W - zone, y - 8, zone, 16);
+      cx.fillStyle = '#04121f';
+      cx.fillText(fmt(n.pts[0].p), g.W - zone + 4, y + 4);
+    });
+    cx.restore();
+  };
+})();
+  /* ===== Roulette : défiler la page en gardant le graphique visible ===== */
+(function(){
+  const env = cv.parentNode;
+  let epingle = false, y0 = null;
+
+  const roue = document.createElement('div');
+  roue.style.cssText = 'display:none;position:fixed;right:4px;bottom:110px;width:40px;z-index:60;background:#141c2e;border:1px solid #2c3a5e;border-radius:20px;padding:6px 0;text-align:center;box-shadow:0 2px 10px rgba(0,0,0,.5)';
+  roue.innerHTML = '<button id="rouePin" style="width:32px;height:32px;padding:0;border-radius:16px">📌</button>' +
+    '<div id="rouePoi" style="touch-action:none;margin:6px 4px 0;height:110px;border-radius:14px;background:repeating-linear-gradient(#2c3a5e 0 3px,#1f2a44 3px 10px);display:flex;align-items:center;justify-content:center;font-size:18px;color:#8fa0c4">⇅</div>';
+  document.body.appendChild(roue);
+
+  function majPin(){
+    env.style.position = epingle ? 'sticky' : 'relative';
+    env.style.top = '0';
+    env.style.zIndex = epingle ? '30' : '';
+    $('rouePin').classList.toggle('actif', epingle);
+  }
+  $('rouePin').onclick = () => { epingle = !epingle; majPin(); };
+
+  const poi = $('rouePoi');
+  poi.addEventListener('touchstart', e => {
+    y0 = e.touches[0].clientY;
+    if(!epingle){ epingle = true; majPin(); }
+  }, { passive:true });
+  poi.addEventListener('touchmove', e => {
+    if(y0 === null) return;
+    const y = e.touches[0].clientY;
+    window.scrollBy(0, (y - y0)*3);
+    y0 = y;
+  }, { passive:true });
+  const fin = () => { y0 = null; };
+  poi.addEventListener('touchend', fin, { passive:true });
+  poi.addEventListener('touchcancel', fin, { passive:true });
+
+  function visibilite(){
+    const r = env.getBoundingClientRect();
+    const vu = r.bottom > 0 && r.top < window.innerHeight;
+    roue.style.display = (vu || epingle) ? 'block' : 'none';
+  }
+  window.addEventListener('scroll', visibilite, { passive:true });
+  window.addEventListener('resize', visibilite);
+  setInterval(visibilite, 500);
+  majPin(); visibilite();
+})();
+  /* ===== Panneau stratégies SMC ===== */
+(function(){
+  const AFF = [['sw','Swings (hauts / bas)'],['bos','BOS / CHoCH'],['eq','EQH / EQL (liquidité)'],['sweep','Liquidity sweep'],['pd','Premium / Discount'],['brk','Breaker Block'],['ifvg','IFVG (FVG inversé)'],['pdhl','Haut / bas de la veille'],['kz','Kill zones (Londres / NY)']];
+  const FIL = [['fPD','Premium/Discount : achat sous 50 %, vente au-dessus'],['fTend','Structure : idées dans le sens du dernier BOS/CHoCH'],['fH4','Tendance H4 : idées dans le sens du H4'],['fKZ','Kill zones : idées seulement pendant Londres/NY']];
+  let cfg = {};
+  try{ cfg = JSON.parse(localStorage.getItem('smcStrat')) || {}; }catch(e){}
+  const sauver = () => { try{ localStorage.setItem('smcStrat', JSON.stringify(cfg)); }catch(e){} };
+  const N = 3;
+
+  /* ---------- Carte ---------- */
+  const carte = document.createElement('div');
+  carte.className = 'carte';
+  const cases = l => l.map(([k,txt]) => '<label style="display:block;padding:5px 0"><input type="checkbox" data-k="' + k + '"' + (cfg[k] ? ' checked' : '') + '> ' + txt + '</label>').join('');
+  carte.innerHTML = '<h3>🧠 Stratégies SMC</h3><div class="petit" style="margin-bottom:4px"><b>Afficher sur le graphique</b></div>' + cases(AFF) +
+    '<div class="petit" style="margin:10px 0 4px"><b>Filtrer les idées de trade</b> (moins de signaux)</div>' + cases(FIL) +
+    '<div id="smcInfo" class="petit" style="margin-top:8px"></div>';
+  $('idees').parentNode.insertAdjacentElement('beforebegin', carte);
+
+  let masque = 0;
+  const info = () => {
+    const n = FIL.filter(f => cfg[f[0]]).length;
+    $('smcInfo').textContent = n ? ('Filtres actifs : ' + n + ' · idées masquées : ' + masque) : 'Aucun filtre : toutes les idées sont affichées.';
+  };
+  carte.addEventListener('change', e => {
+    const k = e.target.dataset && e.target.dataset.k;
+    if(!k) return;
+    cfg[k] = e.target.checked; sauver();
+    if(k === 'fH4') chargerH4();
+    if(k[0] === 'f') actualiser(); else dessiner();
+  });
+
+  /* ---------- Calculs ---------- */
+  function swings(b){
+    const r = [];
+    for(let i=N;i<b.length-N;i++){
+      let h = true, l = true;
+      for(let j=1;j<=N;j++){
+        if(!(b[i].h > b[i-j].h && b[i].h > b[i+j].h)) h = false;
+        if(!(b[i].l < b[i-j].l && b[i].l < b[i+j].l)) l = false;
+      }
+      if(h) r.push({ i, p:b[i].h, type:'H' });
+      if(l) r.push({ i, p:b[i].l, type:'L' });
+    }
+    return r;
+  }
+  function structure(b){
+    const sw = swings(b), ev = []; let trend = 0, hi = null, lo = null, pi = 0;
+    for(let k=0;k<b.length;k++){
+      while(pi < sw.length && sw[pi].i + N <= k){
+        const s = sw[pi++];
+        if(s.type === 'H') hi = { i:s.i, p:s.p, cass:false }; else lo = { i:s.i, p:s.p, cass:false };
+      }
+      const c = b[k].c;
+      if(hi && !hi.cass && c > hi.p){ hi.cass = true; ev.push({ i0:hi.i, k, p:hi.p, dir:1, type:trend < 0 ? 'CHoCH' : 'BOS' }); trend = 1; }
+      else if(lo && !lo.cass && c < lo.p){ lo.cass = true; ev.push({ i0:lo.i, k, p:lo.p, dir:-1, type:trend > 0 ? 'CHoCH' : 'BOS' }); trend = -1; }
+    }
+    return { ev, trend, sw };
+  }
+  const dansKZ = ms => { const h = new Date(ms).getUTCHours(); return (h >= 7 && h < 10) || (h >= 12 && h < 15); };
+
+  /* ---------- Tendance H4 ---------- */
+  const h4 = { sym:'', trend:0 };
+  let occupe = false;
+  async function chargerH4(){
+    if(occupe || !cfg.fH4) return;
+    const sym = etat.symbole;
+    occupe = true;
+    try{
+      const b = await chargerBougies(sym, 240);
+      const t = structure(b).trend;
+      const change = h4.sym !== sym || h4.trend !== t;
+      h4.sym = sym; h4.trend = t;
+      if(change) actualiser();
+    }catch(e){}
+    occupe = false;
+  }
+  setInterval(() => { if(cfg.fH4 && (h4.sym !== etat.symbole)) chargerH4(); }, 5000);
+  setInterval(chargerH4, 60000);
+
+  /* ---------- Filtres sur les idées ---------- */
+  const baseIdees = construireIdees;
+  construireIdees = function(zones, prix, fibo){
+    let r = baseIdees(zones, prix, fibo);
+    const n0 = r.length;
+    if(cfg.fPD && fibo){
+      const mid = (fibo.haut + fibo.bas)/2;
+      r = r.filter(z => z.sens > 0 ? z.entree <= mid : z.entree >= mid);
+    }
+    if(cfg.fTend){
+      const tr = structure(etat.bougies).trend;
+      if(tr) r = r.filter(z => z.sens === tr);
+    }
+    if(cfg.fH4 && h4.sym === etat.symbole && h4.trend) r = r.filter(z => z.sens === h4.trend);
+    if(cfg.fKZ && jour.decal === 0 && !dansKZ(Date.now())) r = [];
+    masque = n0 - r.length; info();
+    return r;
+  };
+  info();
+
+  /* ---------- Dessin ---------- */
+  const avant = dessiner;
+  dessiner = function(){
+    avant();
+    const b = etat.bougies;
+    if(b.length < 20 || !AFF.some(a => cfg[a[0]])) return;
+    const g = geo(), W = g.W, H = g.H, zone = 66;
+    const X = i => g.marge + (i - g.debut + 0.5)*g.pas;
+    const Y = p => H - ((p - g.min)/(g.max - g.min))*H;
+    const S = structure(b);
+    const atr = b.slice(-100).reduce((a,x) => a + (x.h - x.l), 0)/Math.min(100, b.length);
+
+    cx.save();
+    cx.beginPath(); cx.rect(g.marge, 0, W - zone - g.marge, H); cx.clip();
+    cx.font = 'bold 10px sans-serif';
+    const etiq = (txt, x, y, col) => { cx.fillStyle = col; cx.fillText(txt, x, y); };
+
+    /* Kill zones */
+    if(cfg.kz && etat.tf < 240){
+      b.forEach((x,i) => {
+        const h = new Date(x.t).getUTCHours();
+        const L = h >= 7 && h < 10, N2 = h >= 12 && h < 15;
+        if(!L && !N2) return;
+        cx.fillStyle = L ? 'rgba(77,163,255,0.08)' : 'rgba(255,159,67,0.09)';
+        cx.fillRect(X(i) - g.pas/2, 0, g.pas, H);
+      });
+    }
+
+    /* Premium / Discount */
+    if(cfg.pd && etat.fibo){
+      const f = etat.fibo, mid = (f.haut + f.bas)/2;
+      cx.fillStyle = 'rgba(255,92,92,0.08)'; cx.fillRect(g.marge, Y(f.haut), W, Y(mid) - Y(f.haut));
+      cx.fillStyle = 'rgba(46,204,113,0.08)'; cx.fillRect(g.marge, Y(mid), W, Y(f.bas) - Y(mid));
+      cx.strokeStyle = '#c58bff'; cx.setLineDash([6,4]); cx.beginPath(); cx.moveTo(g.marge, Y(mid)); cx.lineTo(W, Y(mid)); cx.stroke(); cx.setLineDash([]);
+      etiq('50 %  ' + fmt(mid), g.marge + 4, Y(mid) - 3, '#c58bff');
+      etiq('PREMIUM', g.marge + 4, Y(f.haut) + 11, '#ff9a9a');
+      etiq('DISCOUNT', g.marge + 4, Y(f.bas) - 4, '#7be6a6');
+    }
+
+    /* Haut / bas de la veille */
+    if(cfg.pdhl){
+      const jours = {};
+      b.forEach(x => { const d = new Date(x.t).toISOString().slice(0,10); const o = jours[d] || (jours[d] = { h:-Infinity, l:Infinity }); o.h = Math.max(o.h, x.h); o.l = Math.min(o.l, x.l); });
+      const ds = Object.keys(jours).sort();
+      if(ds.length >= 2){
+        const v = jours[ds[ds.length-2]];
+        [['PDH', v.h], ['PDL', v.l]].forEach(([n,p]) => {
+          cx.strokeStyle = '#ffffff'; cx.globalAlpha = 0.6; cx.setLineDash([8,4]);
+          cx.beginPath(); cx.moveTo(g.marge, Y(p)); cx.lineTo(W, Y(p)); cx.stroke();
+          cx.setLineDash([]); cx.globalAlpha = 1;
+          etiq(n + ' ' + fmt(p), g.marge + 4, Y(p) - 3, '#ffffff');
+        });
+      }
+    }
+
+    /* Breaker Block et IFVG */
+    const inverse = (liste, nom) => {
+      liste.slice(-40).forEach(z => {
+        for(let k = z.i + 2; k < b.length; k++){
+          const casse = z.sens > 0 ? b[k].c < z.bas : b[k].c > z.haut;
+          if(!casse) continue;
+          let fin = b.length - 1;
+          for(let m = k + 1; m < b.length; m++){
+            if(z.sens > 0 ? b[m].c > z.haut : b[m].c < z.bas){ fin = m; break; }
+          }
+          const bas = z.sens > 0;
+          cx.fillStyle = bas ? 'rgba(255,92,92,0.28)' : 'rgba(46,204,113,0.28)';
+          cx.fillRect(X(k), Y(z.haut), Math.max(4, X(fin) - X(k)), Math.max(2, Y(z.bas) - Y(z.haut)));
+          etiq(nom + (bas ? ' ↓' : ' ↑'), X(k) + 2, Y(z.haut) - 3, '#fff');
+          break;
+        }
+      });
+    };
+    if(cfg.brk) inverse(detecterOB(b), 'BRK');
+    if(cfg.ifvg) inverse(detecterFVG(b), 'IFVG');
+
+    /* EQH / EQL */
+    if(cfg.eq){
+      ['H','L'].forEach(tp => {
+        const s = S.sw.filter(x => x.type === tp).slice(-14);
+        for(let a = 0; a < s.length; a++) for(let c = a + 1; c < Math.min(s.length, a + 4); c++){
+          if(Math.abs(s[a].p - s[c].p) > atr*0.25) continue;
+          const p = (s[a].p + s[c].p)/2;
+          cx.strokeStyle = '#ffd54f'; cx.setLineDash([3,3]);
+          cx.beginPath(); cx.moveTo(X(s[a].i), Y(p)); cx.lineTo(X(s[c].i), Y(p)); cx.stroke(); cx.setLineDash([]);
+          etiq('EQ' + tp, X(s[a].i), Y(p) + (tp === 'H' ? -4 : 12), '#ffd54f');
+          break;
+        }
+      });
+    }
+
+    /* Swings */
+    if(cfg.sw){
+      S.sw.slice(-40).forEach(s => {
+        const x = X(s.i), y = Y(s.p);
+        cx.fillStyle = s.type === 'H' ? '#ff9a9a' : '#7be6a6';
+        cx.beginPath();
+        if(s.type === 'H'){ cx.moveTo(x, y - 3); cx.lineTo(x - 4, y - 10); cx.lineTo(x + 4, y - 10); }
+        else { cx.moveTo(x, y + 3); cx.lineTo(x - 4, y + 10); cx.lineTo(x + 4, y + 10); }
+        cx.fill();
+      });
+    }
+
+    /* BOS / CHoCH */
+    if(cfg.bos){
+      S.ev.slice(-12).forEach(e => {
+        const col = e.type === 'CHoCH' ? '#f5a623' : '#4da3ff', y = Y(e.p);
+        cx.strokeStyle = col; cx.lineWidth = 1.5; cx.setLineDash(e.type === 'CHoCH' ? [4,3] : []);
+        cx.beginPath(); cx.moveTo(X(e.i0), y); cx.lineTo(X(e.k), y); cx.stroke();
+        cx.setLineDash([]); cx.lineWidth = 1;
+        etiq(e.type, (X(e.i0) + X(e.k))/2 - 12, y + (e.dir > 0 ? -4 : 12), col);
+      });
+    }
+
+    /* Liquidity sweep */
+    if(cfg.sweep){
+      S.sw.slice(-30).forEach(s => {
+        for(let k = s.i + 1; k < Math.min(b.length, s.i + 60); k++){
+          const bris = s.type === 'H' ? b[k].h > s.p : b[k].l < s.p;
+          if(!bris) continue;
+          if(s.type === 'H' ? b[k].c < s.p : b[k].c > s.p){
+            const x = X(k), y = Y(s.type === 'H' ? b[k].h : b[k].l);
+            cx.strokeStyle = '#c58bff'; cx.setLineDash([2,3]);
+            cx.beginPath(); cx.moveTo(X(s.i), Y(s.p)); cx.lineTo(x, Y(s.p)); cx.stroke(); cx.setLineDash([]);
+            etiq('SWEEP ' + (s.type === 'H' ? '↓' : '↑'), x - 18, y + (s.type === 'H' ? -6 : 14), '#c58bff');
+          }
+          break;
+        }
+      });
+    }
+    cx.restore();
+  };
+  dessiner();
+})();
+  /* ===== Stratégies SMC dans une fenêtre ===== */
+(function(){
+  const carte = [...document.querySelectorAll('.carte')].find(c => c.querySelector('h3') && c.querySelector('h3').textContent.includes('🧠'));
+  if(!carte) return;
+  const fen = document.createElement('div');
+  fen.style.cssText = 'display:none;position:fixed;inset:0;z-index:150;background:rgba(0,0,0,.65);align-items:center;justify-content:center;padding:12px';
+  const boite = document.createElement('div');
+  boite.style.cssText = 'background:#141c2e;border:1px solid #2c3a5e;border-radius:12px;padding:14px;max-width:360px;width:100%;max-height:85vh;overflow:auto';
+  const pied = document.createElement('div');
+  pied.className = 'rangee';
+  pied.style.cssText = 'margin-top:12px;justify-content:center';
+  pied.innerHTML = '<button id="smcOk">OK</button><button id="smcAn">Annuler</button>';
+  carte.style.cssText = 'margin:0;padding:0;background:none';
+  boite.append(carte, pied);
+  fen.appendChild(boite);
+  document.body.appendChild(fen);
+
+  let ouvert = false, avant = [];
+  const cases = () => [...carte.querySelectorAll('input[type=checkbox]')];
+  carte.addEventListener('change', e => { if(ouvert) e.stopPropagation(); }, true);
+
+  const bouton = document.createElement('button');
+  bouton.textContent = '🧠 Stratégies';
+  $('zon').insertAdjacentElement('afterend', bouton);
+  bouton.onclick = () => { avant = cases().map(c => c.checked); ouvert = true; fen.style.display = 'flex'; };
+  $('smcAn').onclick = () => { cases().forEach((c,i) => { c.checked = avant[i]; }); ouvert = false; fen.style.display = 'none'; };
+  $('smcOk').onclick = () => {
+    const liste = cases();
+    ouvert = false; fen.style.display = 'none';
+    liste.forEach((c,i) => { if(c.checked !== avant[i]) c.dispatchEvent(new Event('change', { bubbles:true })); });
+  };
+})();
+  /* ===== BPR / FVG / OB dans les stratégies + bouton Tout ===== */
+(function(){
+  const carte = [...document.querySelectorAll('.carte')].find(c => c.querySelector('h3') && c.querySelector('h3').textContent.includes('🧠'));
+  const bouton = [...document.querySelectorAll('button')].find(b => b.textContent === '🧠 Stratégies');
+  if(!carte || !bouton) return;
+
+  const actif = { FVG:true, OB:true, BPR:true };
+  try{ Object.assign(actif, JSON.parse(localStorage.getItem('smcZones')) || {}); }catch(e){}
+
+  /* Le bouton Stratégies prend la place de Tout / BPR / FVG / OB */
+  const rangee = document.querySelector('[data-f]').parentNode;
+  rangee.querySelectorAll('[data-f]').forEach(b => { b.style.display = 'none'; });
+  rangee.appendChild(bouton);
+  filtre.type = 'TOUT';
+
+  const bloc = document.createElement('div');
+  bloc.innerHTML = '<button id="smcTout" style="margin:4px 0 8px">✅ Tout</button><div class="petit"><b>Zones de trade</b></div>' +
+    [['FVG','FVG'],['OB','Order Block'],['BPR','BPR']].map(([k,n]) => '<label style="display:block;padding:5px 0"><input type="checkbox" data-z="' + k + '"' + (actif[k] ? ' checked' : '') + '> ' + n + '</label>').join('');
+  carte.querySelector('h3').insertAdjacentElement('afterend', bloc);
+
+  /* Tout : zones et affichages (pas les filtres) */
+  $('smcTout').onclick = () => {
+    const cases = [...carte.querySelectorAll('input[type=checkbox]')].filter(c => c.dataset.z || c.dataset.k[0] !== 'f');
+    const cocher = cases.some(c => !c.checked);
+    cases.forEach(c => { c.checked = cocher; });
+  };
+
+  $('smcOk').addEventListener('click', () => {
+    carte.querySelectorAll('[data-z]').forEach(c => { actif[c.dataset.z] = c.checked; });
+    try{ localStorage.setItem('smcZones', JSON.stringify(actif)); }catch(e){}
+    actualiser();
+  });
+
+  const base = estIntacte;
+  estIntacte = function(z, b){ return actif[z.type] !== false && base(z, b); };
+  actualiser();
+})();
 </script>
 </body>
-</html>
+  </html>
