@@ -2535,6 +2535,833 @@ window.addEventListener('resize', dessiner);
   estIntacte = function(z, b){ return actif[z.type] !== false && base(z, b); };
   actualiser();
 })();
+ /* ===== Indicateurs + Paramètres ===== */
+(function(){
+  const lire = (k,d) => { try{ return JSON.parse(localStorage.getItem(k)) ?? d; }catch(e){ return d; } };
+  const ecrire = (k,v) => { try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){} };
+  const rangee = document.querySelector('[data-f]').parentNode;
+
+  function fenetre(texte){
+    const b = document.createElement('button'); b.textContent = texte; rangee.appendChild(b);
+    const f = document.createElement('div');
+    f.style.cssText = 'display:none;position:fixed;inset:0;z-index:150;align-items:flex-end';
+    f.innerHTML = '<div style="background:#141c2e;border-top:2px solid #4da3ff;width:100%;max-height:60vh;overflow:auto;padding:14px"><h3 style="margin:0 0 8px">' + texte + '</h3><div></div><button style="margin-top:10px;width:100%">Fermer</button></div>';
+    document.body.appendChild(f);
+    const fermer = () => { f.style.display = 'none'; };
+    b.onclick = () => { f.style.display = 'flex'; };
+    f.onclick = e => { if(e.target === f) fermer(); };
+    f.firstChild.lastChild.onclick = fermer;
+    return f.firstChild.children[1];
+  }
+
+  /* ---------- Réglages des indicateurs ---------- */
+  const DEF = {
+    ema20:{n:'EMA courte', p:20, col:'#f5c542'}, ema50:{n:'EMA moyenne', p:50, col:'#4da3ff'}, ema200:{n:'EMA longue', p:200, col:'#ff5c5c'},
+    vwap:{n:'VWAP', col:'#c58bff'}, rsi:{n:'RSI', p:14, col:'#00e5ff'}, macd:{n:'MACD', f:12, s:26, g:9, col:'#ff9f43'},
+    atr:{n:'ATR', p:14, col:'#ffffff'}, vol:{n:'Volume', col:'#8fa0c4'}
+  };
+  const NOMS = { p:'Période', f:'Rapide', s:'Lente', g:'Signal', col:'Couleur' };
+  const sauve = lire('smcInd', {}), cfg = {};
+  Object.keys(DEF).forEach(k => { cfg[k] = Object.assign({on:false}, DEF[k], sauve[k]); });
+
+  /* Volume : lu dans les réponses Twelve Data, sans demande en plus */
+  const VOL = {}, f0 = window.fetch;
+  window.fetch = async (...a) => {
+    const r = await f0(...a), url = String(a[0]);
+    if(url.includes('twelvedata.com/time_series')){
+      const q = new URL(url).searchParams, m = new Map();
+      r.clone().json().then(j => {
+        (j.values || []).forEach(v => { if(+v.volume > 0) m.set(Date.parse(v.datetime.length > 10 ? v.datetime.replace(' ','T') + 'Z' : v.datetime + 'T00:00:00Z'), +v.volume); });
+        VOL[q.get('symbol') + '|' + q.get('interval')] = m;
+      }).catch(() => {});
+    }
+    return r;
+  };
+  const volumes = () => VOL[TD[etat.symbole] + '|' + TDTF[etat.tf]];
+  const recharger = () => {
+    if((cfg.vol.on || cfg.vwap.on) && !volumes()){ delete memoire[etat.symbole + '|' + etat.tf]; actualiser(); }
+  };
+
+  const liste = fenetre('📊 Indicateurs');
+  Object.entries(cfg).forEach(([k,c]) => {
+    const bloc = document.createElement('div');
+    bloc.innerHTML = '<div class="rangee" style="padding:4px 0"><label style="flex:1"><input type="checkbox"> ' + c.n + '</label><button>⚙️</button></div><div class="rangee" style="display:none;padding:4px 0 8px"></div>';
+    const coche = bloc.querySelector('input'), roue = bloc.querySelector('button'), reg = bloc.lastChild;
+    coche.checked = c.on; roue.style.display = c.on ? '' : 'none';
+    coche.onchange = () => {
+      c.on = coche.checked; roue.style.display = c.on ? '' : 'none';
+      if(!c.on) reg.style.display = 'none';
+      ecrire('smcInd', cfg); recharger(); dessiner();
+    };
+    roue.onclick = () => { reg.style.display = reg.style.display === 'none' ? 'flex' : 'none'; };
+    Object.keys(NOMS).filter(x => x in DEF[k]).forEach(x => {
+      const l = document.createElement('label'); l.textContent = NOMS[x] + ' ';
+      const i = document.createElement('input');
+      i.type = x === 'col' ? 'color' : 'number'; i.value = c[x]; i.style.width = '60px';
+      i.onchange = () => {
+        c[x] = x === 'col' ? i.value : Math.min(500, Math.max(2, Math.round(+i.value) || DEF[k][x]));
+        i.value = c[x]; ecrire('smcInd', cfg); dessiner();
+      };
+      l.appendChild(i); reg.appendChild(l);
+    });
+    liste.appendChild(bloc);
+  });
+
+  /* ---------- Calculs ---------- */
+  const ema = (v,p) => { let e = v[0]; return v.map((x,i) => { e += (x - e)*2/(p+1); return i < p-1 ? null : e; }); };
+  const lisse = (v,p) => { let m = 0; return v.map((x,i) => { m = i < p ? (m*i + x)/(i+1) : (m*(p-1) + x)/p; return i < p-1 ? null : m; }); };
+  const rsi = (c,p) => {
+    const d = c.map((x,i) => i ? x - c[i-1] : 0);
+    const h = lisse(d.map(x => Math.max(x,0)), p), b = lisse(d.map(x => Math.max(-x,0)), p);
+    return h.map((x,i) => x === null ? null : 100 - 100/(1 + x/(b[i] || 1e-12)));
+  };
+
+  /* ---------- Dessin ---------- */
+  const pan = document.createElement('canvas');
+  pan.style.cssText = 'display:none;width:100%;background:#0e1628;border-top:1px solid #2c3a5e';
+  cv.parentNode.insertAdjacentElement('afterend', pan);
+  const px = pan.getContext('2d');
+
+  function tracer(){
+    const b = etat.bougies, bas = ['rsi','macd','atr','vol'].filter(k => cfg[k].on);
+    pan.style.display = bas.length && b.length >= 5 ? 'block' : 'none';
+    if(b.length < 5) return;
+    const g = geo(), fin = Math.min(b.length, b.length - vue.decal), W = g.W, droite = W - 66;
+    const X = i => g.marge + (i - g.debut + 0.5)*g.pas;
+    const Y = p => g.H - ((p - g.min)/(g.max - g.min))*g.H;
+    const C = b.map(x => x.c), vm = volumes(), V = b.map(x => (vm && vm.get(x.t)) || null);
+    const trait = (ctx, v, col, y) => {
+      ctx.strokeStyle = col; ctx.lineWidth = 1.5; ctx.beginPath();
+      let leve = true;
+      for(let i=g.debut;i<fin;i++){
+        if(v[i] === null){ leve = true; continue; }
+        ctx[leve ? 'moveTo' : 'lineTo'](X(i), y(v[i])); leve = false;
+      }
+      ctx.stroke();
+    };
+
+    cx.save(); cx.beginPath(); cx.rect(g.marge, 0, droite - g.marge, g.H); cx.clip();
+    ['ema20','ema50','ema200'].forEach(k => { if(cfg[k].on) trait(cx, ema(C, cfg[k].p), cfg[k].col, Y); });
+    if(cfg.vwap.on){
+      let jourV = '', pv = 0, tv = 0;
+      const w = b.map((x,i) => {
+        const d = new Date(x.t).toISOString().slice(0,10);
+        if(d !== jourV){ jourV = d; pv = 0; tv = 0; }
+        if(V[i]){ pv += (x.h + x.l + x.c)/3*V[i]; tv += V[i]; }
+        return tv && etat.tf < 1440 ? pv/tv : null;
+      });
+      if(w.some(x => x !== null)) trait(cx, w, cfg.vwap.col, Y);
+      else { cx.fillStyle = cfg.vwap.col; cx.font = '11px sans-serif'; cx.fillText('VWAP : volume indisponible', g.marge + 4, 14); }
+    }
+    cx.restore();
+
+    if(!bas.length) return;
+    const dpr = window.devicePixelRatio || 1, H = 90;
+    pan.style.height = bas.length*H + 'px';
+    pan.width = W*dpr; pan.height = bas.length*H*dpr;
+    px.setTransform(dpr,0,0,dpr,0,0);
+    bas.forEach((k,j) => {
+      const c = cfg[k], haut = j*H;
+      let v, sig = null, hist = null;
+      if(k === 'rsi') v = rsi(C, c.p);
+      if(k === 'atr') v = lisse(b.map((x,i) => i ? Math.max(x.h - x.l, Math.abs(x.h - C[i-1]), Math.abs(x.l - C[i-1])) : x.h - x.l), c.p);
+      if(k === 'vol') v = hist = V;
+      if(k === 'macd'){
+        const r = ema(C, c.f), l = ema(C, c.s);
+        v = C.map((x,i) => r[i] === null || l[i] === null ? null : r[i] - l[i]);
+        const d = v.findIndex(x => x !== null);
+        sig = d < 0 ? v : Array(d).fill(null).concat(ema(v.slice(d), c.g));
+        hist = v.map((x,i) => sig[i] === null ? null : x - sig[i]);
+      }
+      const vus = [v, sig, hist].filter(Boolean).flatMap(s => s.slice(g.debut, fin)).filter(x => x !== null);
+      px.font = '10px sans-serif';
+      if(!vus.length){ px.fillStyle = c.col; px.fillText(c.n + ' : ' + (k === 'vol' ? 'volume indisponible' : 'pas assez de données'), 6, haut + 14); return; }
+      let mn = Math.min(...vus), mx = Math.max(...vus);
+      if(k === 'rsi'){ mn = 0; mx = 100; }
+      if(k === 'vol' || k === 'macd') mn = Math.min(0, mn);
+      const y = q => haut + H - 6 - (q - mn)/((mx - mn) || 1)*(H - 24);
+      px.strokeStyle = '#2c3a5e'; px.strokeRect(0, haut, W, H);
+      if(k === 'rsi') [30,70].forEach(n => { px.beginPath(); px.moveTo(g.marge, y(n)); px.lineTo(droite, y(n)); px.stroke(); px.fillStyle = '#8fa0c4'; px.fillText(n, droite + 4, y(n) + 3); });
+      if(hist) for(let i=g.debut;i<fin;i++){
+        if(hist[i] === null) continue;
+        px.fillStyle = (k === 'vol' ? b[i].c >= b[i].o : hist[i] >= 0) ? '#2ecc7199' : '#ff5c5c99';
+        px.fillRect(X(i) - g.pas*0.3, Math.min(y(0), y(hist[i])), Math.max(1, g.pas*0.6), Math.abs(y(0) - y(hist[i])) || 1);
+      }
+      if(k !== 'vol') trait(px, v, c.col, y);
+      if(sig) trait(px, sig, '#4da3ff', y);
+      const der = v[fin-1];
+      px.fillStyle = c.col;
+      px.fillText(c.n + (der === null || der === undefined ? '' : ' : ' + (k === 'rsi' ? der.toFixed(1) : k === 'vol' ? Math.round(der) : der.toPrecision(4))), 6, haut + 14);
+    });
+  }
+  const avant = dessiner;
+  dessiner = function(){ avant(); tracer(); };
+
+  /* ---------- Paramètres ---------- */
+  const FONDS = {
+    nuit:['Nuit','#0b1220','#141c2e','#1f2a44','#e6ebf5'], noir:['Noir','#000000','#111111','#222222','#eeeeee'],
+    vert:['Forêt','#07170f','#0f2a1c','#1a4030','#e6f5ec'], violet:['Violet','#140d24','#21163a','#33245a','#efe9ff'],
+    gris:['Gris','#22262e','#2d333d','#3b4350','#f0f2f5'], clair:['Clair','#f2f4f8','#ffffff','#e3e8f0','#111827']
+  };
+  const style = document.createElement('style'); document.head.appendChild(style);
+  const appliquerFond = k => {
+    const [,f,c,b,t] = FONDS[k] || FONDS.nuit;
+    style.textContent = 'body{background:' + f + '!important;color:' + t + '!important}header,.carte,.idee,[style*="#141c2e"],[style*="rgb(20, 28, 46)"]{background:' + c + '!important}select,input,button:not(.actif){background:' + b + '!important;color:' + t + '!important}';
+  };
+  appliquerFond(lire('smcFond', 'nuit'));
+
+  const reglages = fenetre('⚙️ Paramètres');
+  const choix = (titre, options, valeur, action) => {
+    const l = document.createElement('label'); l.style.cssText = 'display:block;padding:6px 0'; l.textContent = titre + ' ';
+    const s = document.createElement('select'); s.innerHTML = options; s.value = valeur;
+    s.onchange = () => action(s.value);
+    l.appendChild(s); reglages.appendChild(l);
+  };
+  choix('🌐 Langue', $('langue').innerHTML, L, v => { $('langue').value = v; $('langue').onchange({ target:$('langue') }); });
+  choix('🎨 Fond', Object.entries(FONDS).map(([k,v]) => '<option value="' + k + '">' + v[0] + '</option>').join(''), lire('smcFond','nuit'), v => { ecrire('smcFond', v); appliquerFond(v); });
+  reglages.insertAdjacentHTML('beforeend', '<details style="padding:6px 0"><summary>🔒 Confidentialité</summary></details>');
+
+  recharger(); dessiner();
+})(); 
+  /* ===== Menu ☰ : Accueil, Paramètres, Profil ===== */
+(function(){
+  const reglages = [...document.querySelectorAll('button')].find(b => b.textContent === '⚙️ Paramètres');
+  if(reglages) reglages.style.display = 'none';
+
+  const ouvreur = document.createElement('button');
+  ouvreur.textContent = '☰';
+  ouvreur.style.fontSize = '20px';
+  document.querySelector('header .rangee').prepend(ouvreur);
+
+  const voile = document.createElement('div');
+  voile.style.cssText = 'display:none;position:fixed;inset:0;z-index:160;background:rgba(0,0,0,.6)';
+  voile.innerHTML = '<div style="background:#141c2e;width:75%;max-width:300px;height:100%;overflow:auto;padding:16px"></div>';
+  document.body.appendChild(voile);
+  const menu = voile.firstChild;
+  const fermer = () => { voile.style.display = 'none'; };
+  voile.onclick = e => { if(e.target === voile) fermer(); };
+
+  const bouton = (parent, texte, action) => {
+    const b = document.createElement('button');
+    b.textContent = texte;
+    b.style.cssText = 'display:block;width:100%;margin:8px 0;padding:12px;text-align:left';
+    b.onclick = action;
+    parent.appendChild(b);
+  };
+
+  const profil = document.createElement('div');
+  profil.style.display = 'none';
+  const nom = document.createElement('input');
+  nom.placeholder = 'Ton nom';
+  nom.style.cssText = 'width:100%;padding:10px;font-size:16px;border-radius:8px;border:1px solid #2c3a5e;background:#0e1628;color:#e6ebf5';
+  try{ nom.value = localStorage.getItem('smcNom') || ''; }catch(e){}
+  nom.oninput = () => { try{ localStorage.setItem('smcNom', nom.value); }catch(e){} };
+  profil.appendChild(nom);
+//  bouton(profil, '🚪 Se déconnecter', () => { fermer(); $('sortir').click(); });
+    const lire = k => { try{ return localStorage.getItem(k) || ''; }catch(e){ return ''; } };
+  const ecrire = (k, v) => { try{ localStorage.setItem(k, v); }catch(e){} };
+  const style = 'display:block;width:100%;margin-top:4px;padding:10px;font-size:16px;border-radius:8px;border:1px solid #2c3a5e;background:#0e1628;color:#e6ebf5';
+  const etiquette = (txt, el) => { const l = document.createElement('label'); l.style.cssText = 'display:block;margin-top:12px;font-size:13px'; l.textContent = txt; el.style.cssText = style; l.appendChild(el); profil.appendChild(l); };
+
+  /* Photo */
+  const photo = document.createElement('div');
+  photo.style.cssText = 'text-align:center;margin-bottom:12px';
+  const img = document.createElement('img');
+  img.style.cssText = 'width:84px;height:84px;border-radius:50%;object-fit:cover;border:2px solid #2c3a5e;display:block;margin:0 auto 8px';
+  img.src = lire('smcPhoto') || 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="84" height="84"><rect width="84" height="84" fill="#0e1628"/><text x="42" y="56" font-size="38" text-anchor="middle">👤</text></svg>');
+  const fichier = document.createElement('input');
+  fichier.type = 'file'; fichier.accept = 'image/*'; fichier.style.cssText = 'font-size:12px;width:100%';
+  fichier.onchange = () => {
+    const f = fichier.files && fichier.files[0]; if(!f) return;
+    const lec = new FileReader();
+    lec.onload = () => {
+      const im = new Image();
+      im.onload = () => {
+        const c = document.createElement('canvas'), n = 160, s = Math.min(im.width, im.height);
+        c.width = c.height = n;
+        c.getContext('2d').drawImage(im, (im.width - s)/2, (im.height - s)/2, s, s, 0, 0, n, n);
+        const url = c.toDataURL('image/jpeg', 0.8);
+        ecrire('smcPhoto', url); img.src = url;
+      };
+      im.src = lec.result;
+    };
+    lec.readAsDataURL(f);
+  };
+  photo.append(img, fichier);
+  profil.insertBefore(photo, nom);
+
+  /* Âge : 18 ans minimum */
+  const bloc = document.createElement('div');
+  bloc.style.cssText = 'display:none;position:fixed;inset:0;z-index:300;background:#0b1220;color:#e6ebf5;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center';
+  bloc.innerHTML = '<h2 style="margin:0">🔞 18 ans minimum</h2><div>Cette application est réservée aux personnes majeures. Le trading est interdit aux mineurs.</div><input id="agB" type="number" placeholder="Ton âge" style="padding:12px;font-size:16px;border-radius:8px;width:160px;text-align:center"><button id="agOk">Valider</button><div id="agM" class="petit"></div>';
+  document.body.appendChild(bloc);
+  const age = document.createElement('input');
+  age.type = 'number'; age.placeholder = '18 ans minimum'; age.value = lire('smcAge');
+  const msg = document.createElement('div');
+  msg.className = 'petit'; msg.style.cssText = 'min-height:16px;margin-top:4px';
+  const verifier = v => {
+    v = parseInt(v, 10);
+    if(!(v >= 18 && v <= 120)){ ecrire('smcMineur', '1'); bloc.style.display = 'flex'; return false; }
+    ecrire('smcAge', String(v)); ecrire('smcMineur', ''); bloc.style.display = 'none'; return true;
+  };
+  age.onchange = () => { msg.style.color = '#ff5c5c'; msg.textContent = verifier(age.value) ? '' : 'Réservé aux personnes de 18 ans et plus.'; };
+  $('agOk').onclick = () => { if(verifier($('agB').value)){ age.value = $('agB').value; msg.textContent = ''; } else $('agM').textContent = 'Il faut avoir 18 ans ou plus.'; };
+  if(lire('smcMineur')) bloc.style.display = 'flex';
+  etiquette('Âge (18 ans minimum)', age);
+  profil.appendChild(msg);
+
+  /* Sexe */
+  const sexe = document.createElement('select');
+  sexe.innerHTML = '<option value="">—</option><option value="H">Homme</option><option value="F">Femme</option><option value="N">Je préfère ne pas dire</option>';
+  sexe.value = lire('smcSexe');
+  sexe.onchange = () => ecrire('smcSexe', sexe.value);
+  etiquette('Sexe', sexe);
+
+  bouton(menu, '🏠 Accueil', () => { fermer(); window.scrollTo({ top:0, behavior:'smooth' }); });
+  bouton(menu, '⚙️ Paramètres', () => { fermer(); if(reglages) reglages.click(); });
+  bouton(menu, '👤 Profil', () => { profil.style.display = profil.style.display === 'none' ? 'block' : 'none'; });
+  menu.appendChild(profil);
+
+  ouvreur.onclick = () => { voile.style.display = 'block'; };
+})();
+  /* ===== Paramètres : sous-fenêtre dans le menu ☰ ===== */
+(function(){
+  const titre = [...document.querySelectorAll('h3')].find(x => x.textContent === '⚙️ Paramètres');
+  const bouton = [...document.querySelectorAll('button')].find(b => b.textContent === '⚙️ Paramètres' && b.style.display !== 'none');
+  if(!titre || !bouton) return;
+  const sous = document.createElement('div');
+  sous.style.cssText = 'display:none;margin:4px 0 8px';
+  sous.appendChild(titre.nextElementSibling);
+  bouton.insertAdjacentElement('afterend', sous);
+  bouton.onclick = () => { sous.style.display = sous.style.display === 'none' ? 'block' : 'none'; };
+})();
+  /* ===== Code d'accès avant l'ouverture ===== */
+(function(){
+  const CODE_HASH = '9ec0c02a4eb31ff6d5348934c5f1250447807c9d126cefe83a03e84c17af16a8';
+  const ok = () => { try{ return sessionStorage.getItem('smcCode') === '1'; }catch(e){ return false; } };
+  if(CODE_HASH && ok()) return;
+  const hasher = async x => {
+    const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('acces:' + x));
+    return Array.from(new Uint8Array(b)).map(v => v.toString(16).padStart(2,'0')).join('');
+  };
+  const creation = !CODE_HASH;
+  const ecran = document.createElement('div');
+  ecran.style.cssText = 'position:fixed;inset:0;z-index:400;background:#0b1220;color:#e6ebf5;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center';
+  ecran.innerHTML = '<h2 id="cdT" style="margin:0"></h2><input id="cdI" type="password" autocomplete="off" style="width:100%;max-width:300px;padding:12px;font-size:16px;text-align:center;border-radius:8px;border:1px solid #2c3a5e;background:#141c2e;color:#e6ebf5"><button id="cdB"></button><button id="cdP" style="background:none;border:none;text-decoration:underline;font-size:13px;color:#8fa0c4">Plus tard</button><div id="cdM" class="petit" style="min-height:18px"></div>';
+  document.body.appendChild(ecran);
+  const el = id => ecran.querySelector('#' + id);
+  el('cdT').textContent = creation ? '🔐 Crée ton code d’accès' : '🔐 Code d’accès';
+  el('cdB').textContent = creation ? 'Créer l’empreinte' : 'Entrer';
+  if(!creation) el('cdP').style.display = 'none';
+  el('cdP').onclick = () => ecran.remove();
+  let essais = 0, bloque = false;
+  el('cdB').onclick = async () => {
+    if(bloque) return;
+    const v = el('cdI').value;
+    if(!v) return;
+    const h = await hasher(v);
+    if(creation){
+      el('cdM').innerHTML = 'Copie ce texte, puis colle-le entre les guillemets de CODE_HASH :<br><b style="word-break:break-all;user-select:all">' + h + '</b>';
+      return;
+    }
+    if(h === CODE_HASH){
+      try{ sessionStorage.setItem('smcCode', '1'); }catch(e){}
+      ecran.remove();
+      return;
+    }
+    essais++; el('cdI').value = '';
+    if(essais >= 5){
+      bloque = true; let s = 30;
+      const iv = setInterval(() => {
+        el('cdM').textContent = 'Trop d’essais. Attends ' + s + ' s';
+        if(--s < 0){ clearInterval(iv); bloque = false; essais = 0; el('cdM').textContent = ''; }
+      }, 1000);
+    } else el('cdM').textContent = 'Code incorrect (' + essais + '/5)';
+  };
+  el('cdI').onkeydown = e => { if(e.key === 'Enter') el('cdB').click(); };
+})();
+  /* ===== Traduction complète de l'interface ===== */
+(function(){
+  const LANGS = ['en','es','ar','pt','zh','ru','de','hi'];
+  /* Phrases entières */
+  const E = [
+    ['⏰ Alarme','⏰ Alarm','⏰ Alarma','⏰ المنبّه','⏰ Alarme','⏰ 闹钟','⏰ Будильник','⏰ Alarm','⏰ अलार्म'],
+    ['Bip','Beep','Pitido','صافرة','Bip','哔声','Сигнал','Piepton','बीप'],
+    ['Sirène','Siren','Sirena','صفارة إنذار','Sirene','警报声','Сирена','Sirene','सायरन'],
+    ['Cloche','Bell','Campana','جرس','Sino','铃声','Колокол','Glocke','घंटी'],
+    ['Urgence','Emergency','Emergencia','طوارئ','Emergência','紧急','Тревога','Notfall','आपातकाल'],
+    ['Durée (min)','Duration (min)','Duración (min)','المدة (دقيقة)','Duração (min)','时长(分钟)','Длительность (мин)','Dauer (Min.)','अवधि (मिनट)'],
+    ['▶ Tester','▶ Test','▶ Probar','▶ تجربة','▶ Testar','▶ 测试','▶ Проверить','▶ Testen','▶ परीक्षण'],
+    ['🔕 Activer l’alarme','🔕 Enable alarm','🔕 Activar alarma','🔕 تفعيل المنبّه','🔕 Ativar alarme','🔕 开启闹钟','🔕 Включить будильник','🔕 Alarm aktivieren','🔕 अलार्म चालू करें'],
+    ['🔔 Alarme activée (retirer)','🔔 Alarm on (remove)','🔔 Alarma activada (quitar)','🔔 المنبّه مفعّل (إزالة)','🔔 Alarme ativado (remover)','🔔 闹钟已开启(移除)','🔔 Будильник включён (убрать)','🔔 Alarm aktiv (entfernen)','🔔 अलार्म चालू (हटाएँ)'],
+    ['📡 Connecter le téléphone','📡 Connect the phone','📡 Conectar el teléfono','📡 ربط الهاتف','📡 Ligar o telemóvel','📡 连接手机','📡 Подключить телефон','📡 Handy verbinden','📡 फ़ोन कनेक्ट करें'],
+    ['⚠️ Touche d’abord 📡','⚠️ Tap 📡 first','⚠️ Toca primero 📡','⚠️ اضغط 📡 أولاً','⚠️ Toque primeiro em 📡','⚠️ 请先点击 📡','⚠️ Сначала нажмите 📡','⚠️ Tippe zuerst auf 📡','⚠️ पहले 📡 दबाएँ'],
+    ['✔ Alarme envoyée au programme','✔ Alarm sent to the program','✔ Alarma enviada al programa','✔ تم إرسال المنبّه إلى البرنامج','✔ Alarme enviado ao programa','✔ 闹钟已发送到程序','✔ Будильник отправлен в программу','✔ Alarm an das Programm gesendet','✔ अलार्म प्रोग्राम को भेजा गया'],
+    ['✔ Alarme ajoutée du programme','✔ Alarm removed from the program','✔ Alarma quitada del programa','✔ تمت إزالة المنبّه من البرنامج','✔ Alarme removido do programa','✔ 已从程序移除闹钟','✔ Будильник удалён из программы','✔ Alarm aus dem Programm entfernt','✔ अलार्म प्रोग्राम से हटाया गया'],
+    ['⚠️ Échec : programme non joint','⚠️ Failed: program unreachable','⚠️ Error: programa no accesible','⚠️ فشل: تعذّر الوصول إلى البرنامج','⚠️ Falha: programa inacessível','⚠️ 失败:无法连接程序','⚠️ Ошибка: программа недоступна','⚠️ Fehler: Programm nicht erreichbar','⚠️ विफल: प्रोग्राम तक नहीं पहुँचा'],
+    ['⚠️ Adresse incorrecte','⚠️ Invalid address','⚠️ Dirección incorrecta','⚠️ عنوان غير صحيح','⚠️ Endereço incorreto','⚠️ 地址不正确','⚠️ Неверный адрес','⚠️ Ungültige Adresse','⚠️ गलत पता'],
+    ['Colle l’adresse qui finit par /exec','Paste the address ending in /exec','Pega la dirección que termina en /exec','الصق العنوان الذي ينتهي بـ /exec','Cole o endereço que termina em /exec','粘贴以 /exec 结尾的地址','Вставьте адрес, оканчивающийся на /exec','Füge die Adresse ein, die auf /exec endet','/exec पर समाप्त होने वाला पता चिपकाएँ'],
+    ['⛔ Pas encore entré ? N’entre plus.','⛔ Not in yet? Don’t enter anymore.','⛔ ¿Aún no has entrado? No entres más.','⛔ لم تدخل بعد؟ لا تدخل.','⛔ Ainda não entrou? Não entre mais.','⛔ 还没入场?不要再入场。','⛔ Ещё не вошли? Больше не входите.','⛔ Noch nicht eingestiegen? Nicht mehr einsteigen.','⛔ अभी प्रवेश नहीं किया? अब प्रवेश न करें।'],
+    ['✅ Déjà entré ? Objectif 2R atteint.','✅ Already in? 2R target reached.','✅ ¿Ya entraste? Objetivo 2R alcanzado.','✅ دخلت بالفعل؟ تم بلوغ هدف 2R.','✅ Já entrou? Alvo 2R atingido.','✅ 已入场?已达到 2R 目标。','✅ Уже вошли? Цель 2R достигнута.','✅ Schon drin? Ziel 2R erreicht.','✅ पहले से प्रवेश किया? 2R लक्ष्य पूरा।'],
+    ['⛔ Stop touché : n’entre plus.','⛔ Stop hit: don’t enter anymore.','⛔ Stop tocado: no entres más.','⛔ تم لمس وقف الخسارة: لا تدخل.','⛔ Stop atingido: não entre mais.','⛔ 止损已触及:不要再入场。','⛔ Стоп сработал: больше не входите.','⛔ Stop berührt: nicht mehr einsteigen.','⛔ स्टॉप छू गया: अब प्रवेश न करें।'],
+    ['✅ Confirmations','✅ Confirmations','✅ Confirmaciones','✅ التأكيدات','✅ Confirmações','✅ 确认信号','✅ Подтверждения','✅ Bestätigungen','✅ पुष्टियाँ'],
+    ['🚫 Confirmations','🚫 Confirmations','🚫 Confirmaciones','🚫 التأكيدات','🚫 Confirmações','🚫 确认信号','🚫 Подтверждения','🚫 Bestätigungen','🚫 पुष्टियाँ'],
+    ['⛶ Agrandir','⛶ Enlarge','⛶ Ampliar','⛶ تكبير','⛶ Ampliar','⛶ 放大','⛶ Увеличить','⛶ Vergrößern','⛶ बड़ा करें'],
+    ['Fibo auto','Auto Fib','Fibo auto','فيبو تلقائي','Fibo auto','自动斐波那契','Авто-Фибо','Auto-Fibo','ऑटो फ़िबो'],
+    ['🔎 Rechercher sur Internet','🔎 Search the Internet','🔎 Buscar en Internet','🔎 ابحث في الإنترنت','🔎 Pesquisar na Internet','🔎 在网上搜索','🔎 Поиск в интернете','🔎 Im Internet suchen','🔎 इंटरनेट पर खोजें'],
+    ['Chercher','Search','Buscar','بحث','Pesquisar','搜索','Искать','Suchen','खोजें'],
+    ['⚙️ Choisir','⚙️ Choose','⚙️ Elegir','⚙️ اختيار','⚙️ Escolher','⚙️ 选择','⚙️ Выбрать','⚙️ Wählen','⚙️ चुनें'],
+    ['Valider','Confirm','Validar','تأكيد','Validar','确认','Подтвердить','Bestätigen','पुष्टि करें'],
+    ['Annuler','Cancel','Cancelar','إلغاء','Cancelar','取消','Отмена','Abbrechen','रद्द करें'],
+    ['Fermer','Close','Cerrar','إغلاق','Fechar','关闭','Закрыть','Schließen','बंद करें'],
+    ['🔒 Marché fermé : graphique figé','🔒 Market closed: chart frozen','🔒 Mercado cerrado: gráfico congelado','🔒 السوق مغلق: الرسم البياني متوقف','🔒 Mercado fechado: gráfico parado','🔒 市场休市:图表已冻结','🔒 Рынок закрыт: график заморожен','🔒 Markt geschlossen: Chart eingefroren','🔒 बाज़ार बंद: चार्ट रुका हुआ'],
+    ['Ordre','Order','Orden','الأمر','Ordem','订单','Ордер','Order','ऑर्डर'],
+    ['Entrée','Entry','Entrada','الدخول','Entrada','入场','Вход','Einstieg','प्रवेश'],
+    ['Stop (SL)','Stop (SL)','Stop (SL)','وقف الخسارة (SL)','Stop (SL)','止损 (SL)','Стоп (SL)','Stop (SL)','स्टॉप (SL)'],
+    ['Objectif 2R (TP)','Target 2R (TP)','Objetivo 2R (TP)','الهدف 2R (TP)','Alvo 2R (TP)','目标 2R (TP)','Цель 2R (TP)','Ziel 2R (TP)','लक्ष्य 2R (TP)'],
+    ['Objectif 3R (TP)','Target 3R (TP)','Objetivo 3R (TP)','الهدف 3R (TP)','Alvo 3R (TP)','目标 3R (TP)','Цель 3R (TP)','Ziel 3R (TP)','लक्ष्य 3R (TP)'],
+    ['Distance du stop','Stop distance','Distancia del stop','مسافة وقف الخسارة','Distância do stop','止损距离','Расстояние до стопа','Stop-Abstand','स्टॉप की दूरी'],
+    ['Risque','Risk','Riesgo','المخاطرة','Risco','风险','Риск','Risiko','जोखिम'],
+    ['Taille','Size','Tamaño','الحجم','Tamanho','仓位','Размер','Größe','आकार'],
+    ['📋 Copier','📋 Copy','📋 Copiar','📋 نسخ','📋 Copiar','📋 复制','📋 Копировать','📋 Kopieren','📋 कॉपी करें'],
+    ['✔ Copié','✔ Copied','✔ Copiado','✔ تم النسخ','✔ Copiado','✔ 已复制','✔ Скопировано','✔ Kopiert','✔ कॉपी हो गया'],
+    ['⚠️ Copie impossible','⚠️ Copy failed','⚠️ No se pudo copiar','⚠️ تعذّر النسخ','⚠️ Não foi possível copiar','⚠️ 无法复制','⚠️ Не удалось скопировать','⚠️ Kopieren nicht möglich','⚠️ कॉपी नहीं हो सका'],
+    ['📋 Récap ordre','📋 Order summary','📋 Resumen de la orden','📋 ملخص الأمر','📋 Resumo da ordem','📋 订单摘要','📋 Сводка ордера','📋 Order-Übersicht','📋 ऑर्डर सारांश'],
+    ['Vérifie ton capital et ton risque','Check your capital and risk','Revisa tu capital y tu riesgo','تحقق من رأس المال والمخاطرة','Verifique o seu capital e risco','请检查本金和风险','Проверьте капитал и риск','Prüfe Kapital und Risiko','अपनी पूंजी और जोखिम जाँचें'],
+    ['Risque trop petit pour 0,01 lot (minimum)','Risk too small for 0.01 lot (minimum)','Riesgo demasiado pequeño para 0,01 lote (mínimo)','المخاطرة صغيرة جدًا لـ 0.01 لوت (الحد الأدنى)','Risco demasiado pequeno para 0,01 lote (mínimo)','风险过小,不足 0.01 手(最小)','Риск слишком мал для 0,01 лота (минимум)','Risiko zu klein für 0,01 Lot (Minimum)','0.01 लॉट (न्यूनतम) के लिए जोखिम बहुत कम है'],
+    ['Niveau de déclenchement (en R)','Trigger level (in R)','Nivel de activación (en R)','مستوى التفعيل (بـ R)','Nível de ativação (em R)','触发级别(以 R 计)','Уровень срабатывания (в R)','Auslösestufe (in R)','ट्रिगर स्तर (R में)'],
+    ['Quand le prix atteint ce niveau, le stop passe automatiquement à l’entrée.','When price reaches this level, the stop automatically moves to entry.','Cuando el precio alcanza este nivel, el stop pasa automáticamente a la entrada.','عندما يبلغ السعر هذا المستوى ينتقل وقف الخسارة تلقائيًا إلى نقطة الدخول.','Quando o preço atinge este nível, o stop passa automaticamente para a entrada.','当价格到达该级别时,止损会自动移到入场价。','Когда цена достигает этого уровня, стоп автоматически переносится на вход.','Erreicht der Preis diese Stufe, wird der Stop automatisch auf den Einstieg gesetzt.','जब कीमत इस स्तर पर पहुँचती है, स्टॉप अपने आप प्रवेश पर चला जाता है।'],
+    ['Valider et activer','Confirm and enable','Validar y activar','تأكيد وتفعيل','Validar e ativar','确认并启用','Подтвердить и включить','Bestätigen und aktivieren','पुष्टि करें और चालू करें'],
+    ['🛡 Break-even','🛡 Break-even','🛡 Break-even','🛡 نقطة التعادل','🛡 Break-even','🛡 保本','🛡 Безубыток','🛡 Break-even','🛡 ब्रेक-ईवन'],
+    ['⏹ Désactiver le break-even auto','⏹ Disable auto break-even','⏹ Desactivar break-even automático','⏹ إيقاف نقطة التعادل التلقائية','⏹ Desativar break-even automático','⏹ 关闭自动保本','⏹ Отключить авто-безубыток','⏹ Auto-Break-even deaktivieren','⏹ ऑटो ब्रेक-ईवन बंद करें'],
+    ['⚙️ Configurer le break-even auto','⚙️ Set up auto break-even','⚙️ Configurar break-even automático','⚙️ إعداد نقطة التعادل التلقائية','⚙️ Configurar break-even automático','⚙️ 设置自动保本','⚙️ Настроить авто-безубыток','⚙️ Auto-Break-even einrichten','⚙️ ऑटो ब्रेक-ईवन सेट करें'],
+    ['Désactivé. Pour un déplacement manuel, utilise le bouton 🛡 sous une position ouverte du journal.','Disabled. For a manual move, use the 🛡 button under an open journal position.','Desactivado. Para moverlo manualmente, usa el botón 🛡 bajo una posición abierta del diario.','معطّل. للتحريك يدويًا استخدم زر 🛡 أسفل صفقة مفتوحة في السجل.','Desativado. Para mover manualmente, use o botão 🛡 sob uma posição aberta do diário.','已关闭。如需手动移动,请使用日志中未平仓位下方的 🛡 按钮。','Отключено. Для ручного переноса используйте кнопку 🛡 под открытой позицией журнала.','Deaktiviert. Für manuelles Verschieben nutze die 🛡-Taste unter einer offenen Position im Journal.','बंद। मैन्युअल रूप से हटाने के लिए जर्नल की खुली पोज़िशन के नीचे 🛡 बटन दबाएँ।'],
+    ['Break-even auto désactivé','Auto break-even disabled','Break-even automático desactivado','تم إيقاف نقطة التعادل التلقائية','Break-even automático desativado','自动保本已关闭','Авто-безубыток отключён','Auto-Break-even deaktiviert','ऑटो ब्रेक-ईवन बंद'],
+    ['⚠️ Choisis un niveau entre 0,1 et 10','⚠️ Choose a level between 0.1 and 10','⚠️ Elige un nivel entre 0,1 y 10','⚠️ اختر مستوى بين 0.1 و10','⚠️ Escolha um nível entre 0,1 e 10','⚠️ 请选择 0.1 到 10 之间的级别','⚠️ Выберите уровень от 0,1 до 10','⚠️ Wähle eine Stufe zwischen 0,1 und 10','⚠️ 0.1 से 10 के बीच स्तर चुनें'],
+    ['⚠️ Prix indisponible','⚠️ Price unavailable','⚠️ Precio no disponible','⚠️ السعر غير متاح','⚠️ Preço indisponível','⚠️ 价格不可用','⚠️ Цена недоступна','⚠️ Preis nicht verfügbar','⚠️ कीमत उपलब्ध नहीं'],
+    ['⚠️ Le prix n’est pas encore en gain','⚠️ Price is not in profit yet','⚠️ El precio aún no está en ganancia','⚠️ السعر لم يصل إلى الربح بعد','⚠️ O preço ainda não está em ganho','⚠️ 价格尚未盈利','⚠️ Цена ещё не в прибыли','⚠️ Der Preis liegt noch nicht im Gewinn','⚠️ कीमत अभी लाभ में नहीं है'],
+    ['Déplacer le stop à l’entrée (break-even) ?','Move the stop to entry (break-even)?','¿Mover el stop a la entrada (break-even)?','نقل وقف الخسارة إلى الدخول (نقطة التعادل)؟','Mover o stop para a entrada (break-even)?','将止损移到入场价(保本)?','Перенести стоп на вход (безубыток)?','Stop auf den Einstieg setzen (Break-even)?','स्टॉप को प्रवेश पर ले जाएँ (ब्रेक-ईवन)?'],
+    ['🛡 Break-even placé','🛡 Break-even set','🛡 Break-even colocado','🛡 تم وضع نقطة التعادل','🛡 Break-even colocado','🛡 保本已设置','🛡 Безубыток установлен','🛡 Break-even gesetzt','🛡 ब्रेक-ईवन लगाया'],
+    ['Place le stop à combien de R de gain ? (0 = à l’entrée)','Place the stop at how many R of profit? (0 = at entry)','¿A cuántos R de ganancia colocar el stop? (0 = en la entrada)','عند كم R من الربح تضع وقف الخسارة؟ (0 = عند الدخول)','Colocar o stop a quantos R de ganho? (0 = na entrada)','将止损放在盈利多少 R 处?(0 = 入场价)','На скольких R прибыли поставить стоп? (0 = на входе)','Bei wie vielen R Gewinn soll der Stop liegen? (0 = am Einstieg)','स्टॉप कितने R लाभ पर रखें? (0 = प्रवेश पर)'],
+    ['⚠️ Le stop est déjà à ce niveau ou plus haut','⚠️ The stop is already at this level or higher','⚠️ El stop ya está en este nivel o más alto','⚠️ وقف الخسارة عند هذا المستوى أو أعلى بالفعل','⚠️ O stop já está neste nível ou mais alto','⚠️ 止损已在此级别或更高','⚠️ Стоп уже на этом уровне или выше','⚠️ Der Stop liegt bereits auf dieser Stufe oder höher','⚠️ स्टॉप पहले से इस स्तर पर या ऊपर है'],
+    ['🛡 Remonter le stop','🛡 Raise the stop','🛡 Subir el stop','🛡 رفع وقف الخسارة','🛡 Subir o stop','🛡 上移止损','🛡 Поднять стоп','🛡 Stop nachziehen','🛡 स्टॉप ऊपर करें'],
+    ['🧠 Stratégies SMC','🧠 SMC strategies','🧠 Estrategias SMC','🧠 استراتيجيات SMC','🧠 Estratégias SMC','🧠 SMC 策略','🧠 Стратегии SMC','🧠 SMC-Strategien','🧠 SMC रणनीतियाँ'],
+    ['🧠 Stratégies','🧠 Strategies','🧠 Estrategias','🧠 الاستراتيجيات','🧠 Estratégias','🧠 策略','🧠 Стратегии','🧠 Strategien','🧠 रणनीतियाँ'],
+    ['Afficher sur le graphique','Show on the chart','Mostrar en el gráfico','العرض على الرسم البياني','Mostrar no gráfico','在图表上显示','Показать на графике','Im Chart anzeigen','चार्ट पर दिखाएँ'],
+    ['Swings (hauts / bas)','Swings (highs / lows)','Swings (máximos / mínimos)','القمم والقيعان (Swings)','Swings (topos / fundos)','摆动点(高点/低点)','Свинги (максимумы / минимумы)','Swings (Hochs / Tiefs)','स्विंग (उच्च / निम्न)'],
+    ['EQH / EQL (liquidité)','EQH / EQL (liquidity)','EQH / EQL (liquidez)','EQH / EQL (السيولة)','EQH / EQL (liquidez)','EQH / EQL(流动性)','EQH / EQL (ликвидность)','EQH / EQL (Liquidität)','EQH / EQL (तरलता)'],
+    ['Liquidity sweep','Liquidity sweep','Barrido de liquidez','اجتياح السيولة','Varredura de liquidez','流动性扫荡','Снятие ликвидности','Liquidity Sweep','तरलता स्वीप'],
+    ['Premium / Discount','Premium / Discount','Premium / Descuento','علاوة / خصم','Premium / Desconto','溢价 / 折价','Премиум / Дисконт','Premium / Discount','प्रीमियम / डिस्काउंट'],
+    ['IFVG (FVG inversé)','IFVG (inverted FVG)','IFVG (FVG invertido)','IFVG (FVG معكوس)','IFVG (FVG invertido)','IFVG(反转 FVG)','IFVG (инвертированный FVG)','IFVG (invertierter FVG)','IFVG (उलटा FVG)'],
+    ['Haut / bas de la veille','Previous day high / low','Máximo / mínimo del día anterior','قمة / قاع اليوم السابق','Máxima / mínima do dia anterior','前一日高点 / 低点','Максимум / минимум предыдущего дня','Hoch / Tief des Vortags','पिछले दिन का उच्च / निम्न'],
+    ['Kill zones (Londres / NY)','Kill zones (London / NY)','Kill zones (Londres / NY)','Kill zones (لندن / نيويورك)','Kill zones (Londres / NY)','Kill zones(伦敦 / 纽约)','Kill zones (Лондон / Нью-Йорк)','Kill Zones (London / NY)','Kill zones (लंदन / न्यूयॉर्क)'],
+    ['Filtrer les idées de trade','Filter trade ideas','Filtrar ideas de trading','تصفية أفكار التداول','Filtrar ideias de trade','筛选交易想法','Фильтровать торговые идеи','Trading-Ideen filtern','ट्रेड विचार फ़िल्टर करें'],
+    ['(moins de signaux)','(fewer signals)','(menos señales)','(إشارات أقل)','(menos sinais)','(信号更少)','(меньше сигналов)','(weniger Signale)','(कम संकेत)'],
+    ['Premium/Discount : achat sous 50 %, vente au-dessus','Premium/Discount: buy below 50%, sell above','Premium/Descuento: compra bajo 50 %, venta por encima','علاوة/خصم: شراء تحت 50%، بيع فوقها','Premium/Desconto: compra abaixo de 50 %, venda acima','溢价/折价:50% 以下买入,以上卖出','Премиум/Дисконт: покупка ниже 50 %, продажа выше','Premium/Discount: Kauf unter 50 %, Verkauf darüber','प्रीमियम/डिस्काउंट: 50% से नीचे खरीद, ऊपर बिक्री'],
+    ['Structure : idées dans le sens du dernier BOS/CHoCH','Structure: ideas in the direction of the last BOS/CHoCH','Estructura: ideas en el sentido del último BOS/CHoCH','الهيكل: أفكار في اتجاه آخر BOS/CHoCH','Estrutura: ideias no sentido do último BOS/CHoCH','结构:顺着最近的 BOS/CHoCH 方向','Структура: идеи в направлении последнего BOS/CHoCH','Struktur: Ideen in Richtung des letzten BOS/CHoCH','संरचना: अंतिम BOS/CHoCH की दिशा में विचार'],
+    ['Tendance H4 : idées dans le sens du H4','H4 trend: ideas in the direction of H4','Tendencia H4: ideas en el sentido del H4','اتجاه H4: أفكار في اتجاه H4','Tendência H4: ideias no sentido do H4','H4 趋势:顺着 H4 方向','Тренд H4: идеи по направлению H4','H4-Trend: Ideen in Richtung H4','H4 रुझान: H4 की दिशा में विचार'],
+    ['Kill zones : idées seulement pendant Londres/NY','Kill zones: ideas only during London/NY','Kill zones: ideas solo durante Londres/NY','Kill zones: أفكار فقط أثناء لندن/نيويورك','Kill zones: ideias apenas durante Londres/NY','Kill zones:仅在伦敦/纽约时段出现想法','Kill zones: идеи только в сессии Лондона/Нью-Йорка','Kill Zones: Ideen nur während London/NY','Kill zones: केवल लंदन/न्यूयॉर्क के दौरान विचार'],
+    ['Aucun filtre : toutes les idées sont affichées.','No filter: all ideas are shown.','Sin filtros: se muestran todas las ideas.','لا يوجد فلتر: تُعرض كل الأفكار.','Sem filtros: todas as ideias são mostradas.','无筛选:显示所有想法。','Без фильтров: показаны все идеи.','Kein Filter: Alle Ideen werden angezeigt.','कोई फ़िल्टर नहीं: सभी विचार दिखाए जा रहे हैं।'],
+    ['✅ Tout','✅ All','✅ Todo','✅ الكل','✅ Tudo','✅ 全部','✅ Все','✅ Alle','✅ सभी'],
+    ['Zones de trade','Trade zones','Zonas de trading','مناطق التداول','Zonas de trade','交易区域','Торговые зоны','Trading-Zonen','ट्रेड ज़ोन'],
+    ['📊 Indicateurs','📊 Indicators','📊 Indicadores','📊 المؤشرات','📊 Indicadores','📊 指标','📊 Индикаторы','📊 Indikatoren','📊 संकेतक'],
+    ['EMA courte','Short EMA','EMA corta','EMA قصيرة','EMA curta','短期 EMA','Короткая EMA','Kurze EMA','छोटा EMA'],
+    ['EMA moyenne','Medium EMA','EMA media','EMA متوسطة','EMA média','中期 EMA','Средняя EMA','Mittlere EMA','मध्यम EMA'],
+    ['EMA longue','Long EMA','EMA larga','EMA طويلة','EMA longa','长期 EMA','Длинная EMA','Lange EMA','लंबा EMA'],
+    ['Volume','Volume','Volumen','الحجم','Volume','成交量','Объём','Volumen','वॉल्यूम'],
+    ['Période','Period','Período','الفترة','Período','周期','Период','Periode','अवधि'],
+    ['Rapide','Fast','Rápida','سريع','Rápida','快线','Быстрая','Schnell','तेज़'],
+    ['Lente','Slow','Lenta','بطيء','Lenta','慢线','Медленная','Langsam','धीमा'],
+    ['Signal','Signal','Señal','إشارة','Sinal','信号线','Сигнал','Signal','सिग्नल'],
+    ['Couleur','Color','Color','اللون','Cor','颜色','Цвет','Farbe','रंग'],
+    ['⚙️ Paramètres','⚙️ Settings','⚙️ Ajustes','⚙️ الإعدادات','⚙️ Definições','⚙️ 设置','⚙️ Настройки','⚙️ Einstellungen','⚙️ सेटिंग्स'],
+    ['🌐 Langue','🌐 Language','🌐 Idioma','🌐 اللغة','🌐 Idioma','🌐 语言','🌐 Язык','🌐 Sprache','🌐 भाषा'],
+    ['🎨 Fond','🎨 Background','🎨 Fondo','🎨 الخلفية','🎨 Fundo','🎨 背景','🎨 Фон','🎨 Hintergrund','🎨 पृष्ठभूमि'],
+    ['Nuit','Night','Noche','ليل','Noite','夜间','Ночь','Nacht','रात'],
+    ['Noir','Black','Negro','أسود','Preto','黑色','Чёрный','Schwarz','काला'],
+    ['Forêt','Forest','Bosque','غابة','Floresta','森林','Лес','Wald','जंगल'],
+    ['Violet','Purple','Violeta','بنفسجي','Violeta','紫色','Фиолетовый','Violett','बैंगनी'],
+    ['Gris','Gray','Gris','رمادي','Cinzento','灰色','Серый','Grau','धूसर'],
+    ['Clair','Light','Claro','فاتح','Claro','浅色','Светлый','Hell','हल्का'],
+    ['🔒 Confidentialité','🔒 Privacy','🔒 Privacidad','🔒 الخصوصية','🔒 Privacidade','🔒 隐私','🔒 Конфиденциальность','🔒 Datenschutz','🔒 गोपनीयता'],
+    ['🏠 Accueil','🏠 Home','🏠 Inicio','🏠 الرئيسية','🏠 Início','🏠 首页','🏠 Главная','🏠 Startseite','🏠 होम'],
+    ['👤 Profil','👤 Profile','👤 Perfil','👤 الملف الشخصي','👤 Perfil','👤 个人资料','👤 Профиль','👤 Profil','👤 प्रोफ़ाइल'],
+    ['Ton nom','Your name','Tu nombre','اسمك','O seu nome','你的名字','Ваше имя','Dein Name','आपका नाम'],
+    ['Âge (18 ans minimum)','Age (18 minimum)','Edad (mínimo 18 años)','العمر (18 سنة كحد أدنى)','Idade (mínimo 18 anos)','年龄(至少 18 岁)','Возраст (минимум 18 лет)','Alter (mindestens 18)','आयु (न्यूनतम 18 वर्ष)'],
+    ['18 ans minimum','18 minimum','18 años mínimo','18 سنة كحد أدنى','18 anos no mínimo','至少 18 岁','Минимум 18 лет','Mindestens 18','न्यूनतम 18 वर्ष'],
+    ['Sexe','Gender','Sexo','الجنس','Sexo','性别','Пол','Geschlecht','लिंग'],
+    ['Homme','Male','Hombre','ذكر','Homem','男','Мужской','Männlich','पुरुष'],
+    ['Femme','Female','Mujer','أنثى','Mulher','女','Женский','Weiblich','महिला'],
+    ['Je préfère ne pas dire','Prefer not to say','Prefiero no decirlo','أفضّل عدم القول','Prefiro não dizer','不愿透露','Предпочитаю не указывать','Möchte ich nicht sagen','नहीं बताना चाहता/चाहती'],
+    ['🔞 18 ans minimum','🔞 18+ only','🔞 Mayores de 18 años','🔞 18 سنة فأكثر','🔞 Maiores de 18 anos','🔞 仅限 18 岁以上','🔞 Только 18+','🔞 Ab 18 Jahren','🔞 केवल 18+'],
+    ['Cette application est réservée aux personnes majeures. Le trading est interdit aux mineurs.','This app is for adults only. Trading is forbidden for minors.','Esta aplicación es solo para mayores de edad. El trading está prohibido para menores.','هذا التطبيق مخصص للبالغين فقط. التداول ممنوع على القاصرين.','Esta aplicação é apenas para maiores de idade. O trading é proibido a menores.','本应用仅限成年人使用。未成年人禁止交易。','Приложение только для совершеннолетних. Торговля запрещена несовершеннолетним.','Diese App ist nur für Erwachsene. Trading ist Minderjährigen verboten.','यह ऐप केवल वयस्कों के लिए है। नाबालिगों के लिए ट्रेडिंग प्रतिबंधित है।'],
+    ['Ton âge','Your age','Tu edad','عمرك','A sua idade','你的年龄','Ваш возраст','Dein Alter','आपकी आयु'],
+    ['Réservé aux personnes de 18 ans et plus.','Reserved for people aged 18 and over.','Reservado a personas de 18 años o más.','مخصص لمن بلغ 18 سنة فأكثر.','Reservado a pessoas com 18 anos ou mais.','仅限 18 岁及以上人士。','Только для лиц от 18 лет.','Nur für Personen ab 18 Jahren.','केवल 18 वर्ष और उससे अधिक आयु के लिए।'],
+    ['Il faut avoir 18 ans ou plus.','You must be 18 or older.','Debes tener 18 años o más.','يجب أن يكون عمرك 18 سنة أو أكثر.','Tem de ter 18 anos ou mais.','必须年满 18 岁。','Нужно быть старше 18 лет.','Du musst mindestens 18 sein.','आपकी आयु 18 वर्ष या अधिक होनी चाहिए।'],
+    ['🔐 Crée ton code d’accès','🔐 Create your access code','🔐 Crea tu código de acceso','🔐 أنشئ رمز الدخول','🔐 Crie o seu código de acesso','🔐 创建你的访问码','🔐 Создайте код доступа','🔐 Erstelle deinen Zugangscode','🔐 अपना एक्सेस कोड बनाएँ'],
+    ['🔐 Code d’accès','🔐 Access code','🔐 Código de acceso','🔐 رمز الدخول','🔐 Código de acesso','🔐 访问码','🔐 Код доступа','🔐 Zugangscode','🔐 एक्सेस कोड'],
+    ['Créer l’empreinte','Create fingerprint','Crear la huella','إنشاء البصمة','Criar a impressão','生成指纹','Создать отпечаток','Fingerabdruck erstellen','फ़िंगरप्रिंट बनाएँ'],
+    ['Entrer','Enter','Entrar','دخول','Entrar','进入','Войти','Eintreten','प्रवेश करें'],
+    ['Plus tard','Later','Más tarde','لاحقًا','Mais tarde','稍后','Позже','Später','बाद में'],
+    ['Copie ce texte, puis colle-le entre les guillemets de CODE_HASH :','Copy this text, then paste it between the quotes of CODE_HASH:','Copia este texto y pégalo entre las comillas de CODE_HASH:','انسخ هذا النص ثم الصقه بين علامتي الاقتباس في CODE_HASH:','Copie este texto e cole-o entre as aspas de CODE_HASH:','复制此文本,然后粘贴到 CODE_HASH 的引号之间:','Скопируйте этот текст и вставьте его между кавычками CODE_HASH:','Kopiere diesen Text und füge ihn zwischen die Anführungszeichen von CODE_HASH ein:','इस टेक्स्ट को कॉपी करें और CODE_HASH के उद्धरण चिह्नों के बीच चिपकाएँ:']
+  ];
+  /* Morceaux de phrases (avec chiffres ou noms qui changent) */
+  const F = [
+    ['⏹ ARRÊTER — ','⏹ STOP — ','⏹ PARAR — ','⏹ إيقاف — ','⏹ PARAR — ','⏹ 停止 — ','⏹ СТОП — ','⏹ STOPP — ','⏹ रोकें — '],
+    [' : 2R atteint. Pas entré ? N’entre plus.',' : 2R reached. Not in yet? Don’t enter anymore.',' : 2R alcanzado. ¿No has entrado? No entres más.',' : تم بلوغ 2R. لم تدخل؟ لا تدخل.',' : 2R atingido. Não entrou? Não entre mais.',' : 已达到 2R。还没入场?不要再入场。',' : 2R достигнута. Не вошли? Больше не входите.',' : 2R erreicht. Nicht eingestiegen? Nicht mehr einsteigen.',' : 2R पूरा। प्रवेश नहीं किया? अब प्रवेश न करें।'],
+    ['Confirmation en cours ','Confirmation in progress ','Confirmación en curso ','تأكيد قيد التكوّن ','Confirmação em curso ','确认中 ','Подтверждение формируется ','Bestätigung läuft ','पुष्टि जारी '],
+    ['Confirmation entrée ','Entry confirmation ','Confirmación de entrada ','تأكيد الدخول ','Confirmação de entrada ','入场确认 ','Подтверждение входа ','Einstiegsbestätigung ','प्रवेश पुष्टि '],
+    ['ACHAT ','BUY ','COMPRA ','شراء ','COMPRA ','买入 ','ПОКУПКА ','KAUF ','खरीद '],
+    ['VENTE ','SELL ','VENTA ','بيع ','VENDA ','卖出 ','ПРОДАЖА ','VERKAUF ','बिक्री '],
+    [' unités',' units',' unidades',' وحدة',' unidades',' 单位',' ед.',' Einheiten',' इकाइयाँ'],
+    ['Taille calculée avec un contrat de ','Size calculated with a contract of ','Tamaño calculado con un contrato de ','الحجم محسوب بعقد قدره ','Tamanho calculado com um contrato de ','仓位按合约大小计算:','Размер рассчитан для контракта ','Größe berechnet mit einem Kontrakt von ','आकार इस कॉन्ट्रैक्ट से गणना: '],
+    ['. Vérifie la taille de contrat de ce produit chez XM.','. Check the contract size of this product at XM.','. Verifica el tamaño de contrato de este producto en XM.','. تحقق من حجم العقد لهذا المنتج لدى XM.','. Confirme o tamanho do contrato deste produto na XM.','。请核对 XM 上该产品的合约大小。','. Проверьте размер контракта этого инструмента у XM.','. Prüfe die Kontraktgröße dieses Produkts bei XM.','। XM पर इस उत्पाद का कॉन्ट्रैक्ट आकार जाँचें।'],
+    ['Activé : le stop passe à l’entrée à ','Enabled: the stop moves to entry at ','Activado: el stop pasa a la entrada en ','مفعّل: ينتقل وقف الخسارة إلى الدخول عند ','Ativado: o stop passa para a entrada a ','已启用:止损在 ','Включено: стоп переносится на вход при ','Aktiv: Der Stop wird auf den Einstieg gesetzt bei ','चालू: स्टॉप प्रवेश पर जाएगा, स्तर '],
+    ['R (positions ouvertes du journal démo).','R (open demo journal positions).','R (posiciones abiertas del diario demo).','R (الصفقات المفتوحة في السجل التجريبي).','R (posições abertas do diário demo).','R 时移到入场价(模拟日志中的未平仓位)。','R (открытые позиции демо-журнала).','R (offene Positionen im Demo-Journal).','R (डेमो जर्नल की खुली पोज़िशन)।'],
+    ['✔ Break-even auto activé à ','✔ Auto break-even enabled at ','✔ Break-even automático activado en ','✔ تم تفعيل نقطة التعادل التلقائية عند ','✔ Break-even automático ativado em ','✔ 自动保本已启用于 ','✔ Авто-безубыток включён на ','✔ Auto-Break-even aktiviert bei ','✔ ऑटो ब्रेक-ईवन चालू: '],
+    ['🛡 Break-even activé : ','🛡 Break-even activated: ','🛡 Break-even activado: ','🛡 تم تفعيل نقطة التعادل: ','🛡 Break-even ativado: ','🛡 保本已启用:','🛡 Безубыток включён: ','🛡 Break-even aktiviert: ','🛡 ब्रेक-ईवन चालू: '],
+    ['Gain actuel : ','Current gain: ','Ganancia actual: ','الربح الحالي: ','Ganho atual: ','当前盈利:','Текущая прибыль: ','Aktueller Gewinn: ','वर्तमान लाभ: '],
+    [' (maximum ',' (max. ',' (máximo ',' (الحد الأقصى ',' (máximo ',' (最大 ',' (максимум ',' (Maximum ',' (अधिकतम '],
+    ['⚠️ Gain actuel trop faible : ','⚠️ Current gain too low: ','⚠️ Ganancia actual demasiado baja: ','⚠️ الربح الحالي ضعيف جدًا: ','⚠️ Ganho atual demasiado baixo: ','⚠️ 当前盈利太低:','⚠️ Текущая прибыль слишком мала: ','⚠️ Aktueller Gewinn zu gering: ','⚠️ वर्तमान लाभ बहुत कम: '],
+    ['⚠️ Choisis entre 0 et ','⚠️ Choose between 0 and ','⚠️ Elige entre 0 y ','⚠️ اختر بين 0 و','⚠️ Escolha entre 0 e ','⚠️ 请选择 0 到 ','⚠️ Выберите от 0 до ','⚠️ Wähle zwischen 0 und ','⚠️ 0 से ये चुनें: '],
+    ['🛡 Stop placé à ','🛡 Stop set at ','🛡 Stop colocado en ','🛡 تم وضع وقف الخسارة عند ','🛡 Stop colocado em ','🛡 止损已设于 ','🛡 Стоп установлен на ','🛡 Stop gesetzt bei ','🛡 स्टॉप लगाया: '],
+    ['BREAK-EVEN','BREAK-EVEN','BREAK-EVEN','تعادل','BREAK-EVEN','保本','БЕЗУБЫТОК','BREAK-EVEN','ब्रेक-ईवन'],
+    ['Perdants : ','Losers: ','Perdedoras: ','الخاسرة: ','Perdidas: ','亏损:','Убыточные: ','Verlierer: ','हारे: '],
+    [' · Taux de perte : ',' · Loss rate: ',' · Tasa de pérdida: ',' · نسبة الخسارة: ',' · Taxa de perda: ',' · 亏损率:',' · Доля убытков: ',' · Verlustquote: ',' · हानि दर: '],
+    ['Filtres actifs : ','Active filters: ','Filtros activos: ','الفلاتر النشطة: ','Filtros ativos: ','已启用筛选:','Активные фильтры: ','Aktive Filter: ','सक्रिय फ़िल्टर: '],
+    [' · idées masquées : ',' · hidden ideas: ',' · ideas ocultas: ',' · الأفكار المخفية: ',' · ideias ocultas: ',' · 已隐藏想法:',' · скрытых идей: ',' · ausgeblendete Ideen: ',' · छिपे विचार: '],
+    [' : volume indisponible',' : volume unavailable',' : volumen no disponible',' : الحجم غير متاح',' : volume indisponível',' : 无成交量数据',' : объём недоступен',' : Volumen nicht verfügbar',' : वॉल्यूम उपलब्ध नहीं'],
+    [' : pas assez de données',' : not enough data',' : datos insuficientes',' : بيانات غير كافية',' : dados insuficientes',' : 数据不足',' : недостаточно данных',' : nicht genug Daten',' : पर्याप्त डेटा नहीं'],
+    ['Trop d’essais. Attends ','Too many tries. Wait ','Demasiados intentos. Espera ','محاولات كثيرة. انتظر ','Demasiadas tentativas. Aguarde ','尝试次数过多。请等待 ','Слишком много попыток. Подождите ','Zu viele Versuche. Warte ','बहुत अधिक प्रयास। प्रतीक्षा करें '],
+    ['Code incorrect (','Wrong code (','Código incorrecto (','رمز غير صحيح (','Código incorreto (','代码错误(','Неверный код (','Falscher Code (','गलत कोड ('],
+    ['Aucune source de prix ne répond pour ','No price source responds for ','Ninguna fuente de precios responde para ','لا يوجد مصدر أسعار يستجيب لـ ','Nenhuma fonte de preços responde para ','没有价格来源响应:','Ни один источник цен не отвечает для ','Keine Preisquelle antwortet für ','कोई मूल्य स्रोत जवाब नहीं दे रहा: '],
+    ['PREMIUM','PREMIUM','PREMIUM','علاوة','PREMIUM','溢价','ПРЕМИУМ','PREMIUM','प्रीमियम'],
+    ['DISCOUNT','DISCOUNT','DESCUENTO','خصم','DESCONTO','折价','ДИСКОНТ','DISCOUNT','डिस्काउंट']
+  ];
+
+  const norm = s => s.replace(/\uFE0F/g, '');
+  const exact = new Map(), frags = [], cache = new Map();
+  const ajouter = (liste, morceau) => liste.forEach(r => {
+    const k = norm(r[0]); exact.set(k, r.slice(1));
+    if(morceau) frags.push([k, r.slice(1)]);
+  });
+  ajouter(E, false); ajouter(F, true);
+  frags.sort((a,b) => b[0].length - a[0].length);
+
+  function tr(s){
+    if(typeof s !== 'string' || !s) return s;
+    const li = LANGS.indexOf(L);
+    if(li < 0 || !/[a-zA-Zà-ÿÀ-Ÿ]{3}/.test(s)) return s;
+    const ck = li + '|' + s;
+    if(cache.has(ck)) return cache.get(ck);
+    const m = s.match(/^(\s*)([\s\S]*?)(\s*)$/), coeur = norm(m[2]);
+    let sortie;
+    if(exact.has(coeur)) sortie = exact.get(coeur)[li];
+    else {
+      sortie = coeur;
+      for(const [k, v] of frags) if(sortie.includes(k)) sortie = sortie.split(k).join(v[li]);
+    }
+    const res = sortie === coeur ? s : m[1] + sortie + m[3];
+    if(cache.size > 4000) cache.clear();
+    cache.set(ck, res);
+    return res;
+  }
+
+  /* Texte de la page */
+  const SKIP = { SCRIPT:1, STYLE:1, TEXTAREA:1 };
+  function noeud(n){
+    const src = (n.__tr !== undefined && n.data === n.__tr) ? n.__fr : n.data;
+    const out = tr(src);
+    if(out !== n.data){ n.__fr = src; n.__tr = out; n.data = out; }
+  }
+  function attrs(el){
+    ['placeholder','title'].forEach(a => {
+      if(!el.hasAttribute || !el.hasAttribute(a)) return;
+      const k = '__a_' + a, cur = el.getAttribute(a), mem = el[k];
+      const src = (mem && cur === mem.tr) ? mem.fr : cur;
+      const out = tr(src);
+      if(out !== cur){ el[k] = { fr:src, tr:out }; el.setAttribute(a, out); }
+    });
+  }
+  function parcourir(r){
+    if(r.nodeType === 3){ const p = r.parentNode; if(!(p && SKIP[p.tagName])) noeud(r); return; }
+    if(r.nodeType !== 1 || SKIP[r.tagName]) return;
+    attrs(r); r.querySelectorAll('[placeholder],[title]').forEach(attrs);
+    const w = document.createTreeWalker(r, NodeFilter.SHOW_TEXT);
+    let n;
+    while((n = w.nextNode())){ const p = n.parentNode; if(p && SKIP[p.tagName]) continue; noeud(n); }
+  }
+  const CONF = { childList:true, subtree:true, characterData:true };
+  const obs = new MutationObserver(recs => {
+    obs.disconnect();
+    recs.forEach(r => { if(r.type === 'characterData') parcourir(r.target); else r.addedNodes.forEach(n => parcourir(n)); });
+    obs.observe(document.body, CONF);
+  });
+  const tout = () => { obs.disconnect(); parcourir(document.body); obs.observe(document.body, CONF); };
+
+  /* Messages, fenêtres et texte du graphique */
+  const toastBase = toast; toast = m => toastBase(tr(m));
+  const demanderBase = demander; demander = (m, a) => demanderBase(tr(m), a);
+  const promptBase = window.prompt.bind(window); window.prompt = (m, d) => promptBase(tr(m), d);
+  const alertBase = window.alert.bind(window); window.alert = m => alertBase(tr(String(m)));
+  const P = CanvasRenderingContext2D.prototype, ft = P.fillText, mt = P.measureText;
+  P.fillText = function(s, ...a){ return ft.call(this, tr(String(s)), ...a); };
+  P.measureText = function(s){ return mt.call(this, tr(String(s))); };
+
+  /* Changement de langue */
+  let dernier = L;
+  tout();
+  setInterval(() => { if(L !== dernier){ dernier = L; tout(); try{ dessiner(); }catch(e){} } }, 250);
+  setInterval(tout, 3000);
+})();
+  /* ===== AJOUTS : stats, limite du jour, checklist, multi-unités, calendrier, sauvegarde ===== */
+(function(){
+  const lire = (k,d) => { try{ return JSON.parse(localStorage.getItem(k)) ?? d; }catch(e){ return d; } };
+  const ecrire = (k,v) => { try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){} };
+  const R = Object.assign({ pertes:3, r:-3, check:true }, lire('smcRegles', {}));
+  const BTN = 'display:block;width:100%;margin:6px 0;padding:10px';
+  const carte = (titre, html) => {
+    const c = document.createElement('div');
+    c.className = 'carte';
+    c.innerHTML = '<h3>' + titre + '</h3>' + html;
+    return c;
+  };
+  let ancre = $('journal').parentNode;
+  const placer = c => { ancre.insertAdjacentElement('afterend', c); ancre = c; };
+  const fenetre = contenu => {
+    const f = document.createElement('div');
+    f.style.cssText = 'display:none;position:fixed;inset:0;z-index:145;background:rgba(0,0,0,.65);align-items:center;justify-content:center;padding:14px';
+    const b = document.createElement('div');
+    b.style.cssText = 'background:#141c2e;border:1px solid #2c3a5e;border-radius:12px;padding:14px;max-width:360px;width:100%;max-height:85vh;overflow:auto';
+    b.appendChild(contenu); f.appendChild(b); document.body.appendChild(f);
+    f.onclick = e => { if(e.target === f) f.style.display = 'none'; };
+    return f;
+  };
+
+  /* ---------- 1. Statistiques du journal ---------- */
+  const cStats = carte('📈 Statistiques', '<div id="stBody" class="petit"></div>');
+  placer(cStats);
+  const session = ms => { const h = new Date(ms).getUTCHours(); return h >= 7 && h < 12 ? 'Londres' : h >= 12 && h < 21 ? 'New York' : 'Asie'; };
+  function tableau(titre, f, cle){
+    const m = {};
+    f.forEach(p => { const k = cle(p), o = m[k] || (m[k] = { n:0, g:0, r:0 }); o.n++; if(p.res > 0) o.g++; o.r += p.res; });
+    const lignes = Object.keys(m).sort().map(k => {
+      const o = m[k], taux = Math.round(100*o.g/o.n);
+      return '<tr><td>' + k + '</td><td>' + o.n + (o.n < 20 ? ' ⚠️' : '') + '</td><td>' + taux + '%</td><td style="color:' + (o.r >= 0 ? '#2ecc71' : '#ff5c5c') + '">' + (o.r >= 0 ? '+' : '') + o.r.toFixed(2) + 'R</td></tr>';
+    }).join('');
+    return '<div style="margin-top:8px"><b>' + titre + '</b><table style="width:100%;border-collapse:collapse;font-size:13px"><tr style="opacity:.6"><td></td><td>Trades</td><td>Réussite</td><td>Résultat</td></tr>' + lignes + '</table></div>';
+  }
+  function majStats(){
+    const f = chargerJournal().filter(p => p.etat === 'ferme');
+    if(!f.length){ $('stBody').textContent = 'Aucun trade fermé pour le moment.'; return; }
+    const g = f.filter(p => p.res > 0).length, tot = f.reduce((a,p) => a + p.res, 0);
+    $('stBody').innerHTML = '<div>Total : ' + f.length + ' trades · réussite ' + Math.round(100*g/f.length) + '% · ' + (tot >= 0 ? '+' : '') + tot.toFixed(2) + 'R</div>' +
+      tableau('Par stratégie', f, p => p.type) +
+      tableau('Par paire', f, p => p.sym) +
+      tableau('Par session', f, p => session(p.t)) +
+      tableau('Par heure (locale)', f, p => String(new Date(p.t).getHours()).padStart(2,'0') + ' h') +
+      '<div style="margin-top:8px">⚠️ = moins de 20 trades : trop peu pour conclure.</div>';
+  }
+  const avJ = afficherJournal;
+  afficherJournal = function(){ avJ(); majStats(); majLimite(); };
+
+  /* ---------- 4. Limite de risque quotidienne ---------- */
+  const cLim = carte('🛑 Limite du jour', '<div class="rangee"><label>Pertes max <input id="lmP" type="number" min="1" style="width:60px"></label><label>R min <input id="lmR" type="number" step="0.5" style="width:70px"></label></div><label style="display:block;margin-top:8px"><input id="lmC" type="checkbox"> Checklist avant d’entrer</label><div id="lmS" style="margin-top:8px;font-weight:700"></div>');
+  placer(cLim);
+  $('lmP').value = R.pertes; $('lmR').value = R.r; $('lmC').checked = R.check;
+  const sauveR = () => {
+    R.pertes = Math.max(1, Math.round(+$('lmP').value) || 3);
+    R.r = Math.min(-0.5, -Math.abs(+$('lmR').value || 3));
+    R.check = $('lmC').checked;
+    $('lmP').value = R.pertes; $('lmR').value = R.r;
+    ecrire('smcRegles', R); majLimite();
+  };
+  ['lmP','lmR','lmC'].forEach(id => { $(id).onchange = sauveR; });
+  function auj(){
+    const d = new Date(); d.setHours(0,0,0,0);
+    const f = chargerJournal().filter(p => p.etat === 'ferme' && p.t >= d.getTime());
+    return { pertes: f.filter(p => p.res < 0).length, r: f.reduce((a,p) => a + p.res, 0) };
+  }
+  const atteinte = () => { const e = auj(); return e.pertes >= R.pertes || e.r <= R.r; };
+  function majLimite(){
+    const e = auj(), ko = atteinte();
+    $('lmS').style.color = ko ? '#ff5c5c' : '#2ecc71';
+    $('lmS').textContent = (ko ? '⛔ Limite atteinte : arrête-toi pour aujourd’hui. ' : '✅ ') + 'Aujourd’hui : ' + e.pertes + ' perte(s), ' + (e.r >= 0 ? '+' : '') + e.r.toFixed(2) + 'R';
+  }
+
+  /* ---------- 5. Checklist avant d'entrer (+ blocage si limite) ---------- */
+  const ITEMS = ['Biais H4 d’accord avec le sens du trade', 'Zone propre (non invalidée)', 'Confirmation visible', 'Risque ≤ 1 % du capital', 'Pas de news importante dans l’heure'];
+  const boite = document.createElement('div');
+  boite.innerHTML = '<h3 style="margin:0 0 8px">✅ Avant d’entrer</h3>' + ITEMS.map(t => '<label style="display:block;padding:7px 0"><input type="checkbox"> ' + t + '</label>').join('') +
+    '<div class="rangee" style="margin-top:10px;justify-content:center"><button id="ckOk" disabled>Prendre</button><button id="ckAn">Annuler</button></div>';
+  const fenCk = fenetre(boite);
+  let suite = null;
+  const cochees = () => [...boite.querySelectorAll('input')].every(c => c.checked);
+  boite.addEventListener('change', () => { $('ckOk').disabled = !cochees(); });
+  $('ckAn').onclick = () => { fenCk.style.display = 'none'; suite = null; };
+  $('ckOk').onclick = () => { fenCk.style.display = 'none'; if(suite) suite(); suite = null; };
+
+  const prendreBase = prendre;
+  prendre = function(...a){
+    if(atteinte()){ toast('⛔ Limite du jour atteinte'); return; }
+    if(!R.check){ prendreBase(...a); return; }
+    suite = () => prendreBase(...a);
+    boite.querySelectorAll('input').forEach(c => { c.checked = false; });
+    $('ckOk').disabled = true;
+    fenCk.style.display = 'flex';
+  };
+
+  /* ---------- 7. Vue multi-unités ---------- */
+  const cMulti = carte('🧭 Multi-unités', '<button id="muGo" style="' + BTN + '">Analyser H4 / H1 / M15</button><div id="muRes" class="petit"></div>');
+  placer(cMulti);
+  function tendance(b){
+    const N = 3, sw = [];
+    for(let i=N;i<b.length-N;i++){
+      let h = true, l = true;
+      for(let j=1;j<=N;j++){
+        if(!(b[i].h > b[i-j].h && b[i].h > b[i+j].h)) h = false;
+        if(!(b[i].l < b[i-j].l && b[i].l < b[i+j].l)) l = false;
+      }
+      if(h) sw.push({ i, p:b[i].h, type:'H' });
+      if(l) sw.push({ i, p:b[i].l, type:'L' });
+    }
+    let trend = 0, hi = null, lo = null, pi = 0, ev = '';
+    for(let k=0;k<b.length;k++){
+      while(pi < sw.length && sw[pi].i + N <= k){
+        const s = sw[pi++];
+        if(s.type === 'H') hi = { p:s.p, c:false }; else lo = { p:s.p, c:false };
+      }
+      const c = b[k].c;
+      if(hi && !hi.c && c > hi.p){ hi.c = true; ev = trend < 0 ? 'CHoCH' : 'BOS'; trend = 1; }
+      else if(lo && !lo.c && c < lo.p){ lo.c = true; ev = trend > 0 ? 'CHoCH' : 'BOS'; trend = -1; }
+    }
+    return { trend, ev };
+  }
+  $('muGo').onclick = async () => {
+    const sym = etat.symbole, out = [], sens = [];
+    $('muRes').textContent = 'Chargement...';
+    for(const [nom, tf] of [['H4',240], ['H1',60], ['M15',15]]){
+      try{
+        const r = tendance(await chargerBougies(sym, tf));
+        sens.push(r.trend);
+        out.push('<div>' + nom + ' : ' + (r.trend > 0 ? '<b style="color:#2ecc71">▲ haussier</b>' : r.trend < 0 ? '<b style="color:#ff5c5c">▼ baissier</b>' : 'indécis') + (r.ev ? ' (dernier : ' + r.ev + ')' : '') + '</div>');
+      }catch(e){ sens.push(0); out.push('<div>' + nom + ' : indisponible</div>'); }
+    }
+    const aligne = sens.every(s => s !== 0 && s === sens[0]);
+    out.push('<div style="margin-top:6px;font-weight:700;color:' + (aligne ? '#2ecc71' : '#f5a623') + '">' + (aligne ? '✅ Les 3 unités sont alignées' : '⚠️ Pas alignées : prudence') + '</div>');
+    $('muRes').innerHTML = '<div>' + sym + '</div>' + out.join('');
+  };
+
+  /* ---------- 6. Calendrier économique + 3. Sauvegarde ---------- */
+  const cOut = carte('🧰 Outils', '<button id="calBtn" style="' + BTN + '">📅 Calendrier économique</button><button id="expBtn" style="' + BTN + '">⬆️ Exporter mes données</button><button id="impBtn" style="' + BTN + '">⬇️ Importer mes données</button><textarea id="sauvTxt" rows="4" placeholder="Le texte exporté apparaît ici. Pour importer, colle-le ici puis touche Importer." style="width:100%;margin-top:6px;background:#0e1628;color:#e6ebf5;border:1px solid #2c3a5e;border-radius:8px;padding:8px;font-size:12px"></textarea>');
+  placer(cOut);
+
+  const zoneCal = document.createElement('div');
+  zoneCal.innerHTML = '<div id="calW" style="height:60vh;width:300px;max-width:100%"></div><button id="calFer" style="' + BTN + '">Fermer</button>';
+  const fenCal = fenetre(zoneCal);
+  $('calFer').onclick = () => { fenCal.style.display = 'none'; $('calW').innerHTML = ''; };
+  $('calBtn').onclick = () => {
+    fenCal.style.display = 'flex';
+    $('calW').innerHTML = '<div class="tradingview-widget-container" style="height:100%"><div class="tradingview-widget-container__widget" style="height:100%"></div></div>';
+    const s = document.createElement('script');
+    s.src = 'https://s3.tradingview.com/external-embedding/embed-widget-events.js';
+    s.textContent = JSON.stringify({ colorTheme:'dark', isTransparent:true, width:'100%', height:'100%', locale:'fr', importanceFilter:'0,1', currencyFilter:'USD,EUR,GBP,AUD' });
+    $('calW').firstChild.appendChild(s);
+  };
+
+  $('expBtn').onclick = () => {
+    const o = {};
+    try{ Object.keys(localStorage).filter(k => k.startsWith('smc') && k !== 'smcOk').forEach(k => { o[k] = localStorage.getItem(k); }); }catch(e){}
+    const txt = JSON.stringify({ smcSauvegarde:1, date:new Date().toISOString(), donnees:o });
+    $('sauvTxt').value = txt;
+    $('sauvTxt').select();
+    try{ navigator.clipboard.writeText(txt).then(() => toast('✔ Copié : colle-le dans un e-mail')); }catch(e){ toast('Sélectionne le texte et copie-le'); }
+  };
+  $('impBtn').onclick = () => {
+    let o;
+    try{ o = JSON.parse($('sauvTxt').value.trim()); }catch(e){}
+    if(!o || o.smcSauvegarde !== 1 || !o.donnees){ toast('⚠️ Texte de sauvegarde invalide'); return; }
+    demander('Remplacer les données actuelles par cette sauvegarde ?', () => {
+      try{ Object.entries(o.donnees).filter(([k]) => k.startsWith('smc') && k !== 'smcOk').forEach(([k,v]) => localStorage.setItem(k, v)); }catch(e){}
+      location.reload();
+    });
+  };
+
+  majStats(); majLimite();
+})();
+/* ===== AJOUT : Backtest (rejoue les bougies disponibles avec tes règles) ===== */
+(function(){
+  const ref = ($('muGo') && $('muGo').closest('.carte')) || $('journal').parentNode;
+  const c = document.createElement('div');
+  c.className = 'carte';
+  c.innerHTML = '<h3>🧪 Backtest</h3><div class="rangee"><select id="btTf"><option value="15">M15</option><option value="60" selected>H1</option><option value="240">H4</option></select><select id="btRR"><option value="2" selected>Objectif 2R</option><option value="3">Objectif 3R</option></select><button id="btGo">▶ Lancer</button></div><div id="btRes" class="petit" style="margin-top:8px"></div>';
+  ref.insertAdjacentElement('afterend', c);
+
+  /* Rejoue chaque zone : touche → bougie de confirmation → stop ou objectif */
+  function simuler(b, rr){
+    let zones = detecterFVG(b).concat(detecterOB(b));
+    zones = zones.concat(detecterBPR(zones.filter(z => z.type === 'FVG')));
+    const out = [];
+    zones.forEach(z => {
+      const achat = z.sens > 0, s = achat ? 1 : -1;
+      const seg = b.slice(Math.max(0, z.i - 60), z.i + 1);
+      const marge = (Math.max(...seg.map(x => x.h)) - Math.min(...seg.map(x => x.l))) * 0.02;
+      const stop = achat ? z.bas - marge : z.haut + marge;
+      let touche = false, ent = null, cible = null;
+      for(let k = z.i + 2; k < b.length; k++){
+        const x = b[k];
+        if(ent === null){
+          if(achat ? x.c < z.bas : x.c > z.haut) return;           /* zone invalidée */
+          if(x.l <= z.haut && x.h >= z.bas) touche = true;
+          if(!touche) continue;
+          const p = b.slice(Math.max(0, k - 3), k);
+          if(!p.length) continue;
+          const ok = achat ? x.c > x.o && x.c > Math.max(...p.map(q => q.h))
+                           : x.c < x.o && x.c < Math.min(...p.map(q => q.l));
+          const r = Math.abs(x.c - stop);
+          if(ok && r > 0 && (achat ? x.c > stop : x.c < stop)){ ent = x.c; cible = x.c + s*rr*r; }
+        } else {
+          const st = achat ? x.l <= stop : x.h >= stop;
+          const ci = achat ? x.h >= cible : x.l <= cible;
+          if(st){ out.push({ type:z.type, r:-1 }); return; }       /* stop d'abord si les deux dans la même bougie */
+          if(ci){ out.push({ type:z.type, r:rr }); return; }
+        }
+      }
+    });
+    return out;
+  }
+
+  const ligne = (nom, a, rr) => {
+    if(!a.length) return '<tr><td>' + nom + '</td><td>0</td><td>-</td><td>-</td><td>-</td></tr>';
+    const g = a.filter(x => x.r > 0).length, tot = a.reduce((s,x) => s + x.r, 0);
+    return '<tr><td>' + nom + '</td><td>' + a.length + '</td><td>' + Math.round(100*g/a.length) + '%</td>' +
+      '<td style="color:' + (tot >= 0 ? '#2ecc71' : '#ff5c5c') + '">' + (tot >= 0 ? '+' : '') + tot.toFixed(1) + 'R</td>' +
+      '<td>' + (tot/a.length >= 0 ? '+' : '') + (tot/a.length).toFixed(2) + 'R</td></tr>';
+  };
+
+  $('btGo').onclick = async () => {
+    const sym = etat.symbole, tf = +$('btTf').value, rr = +$('btRR').value;
+    $('btRes').textContent = 'Calcul en cours...';
+    try{
+      const b = await chargerBougies(sym, tf);
+      if(b.length < 60){ $('btRes').textContent = 'Pas assez de bougies.'; return; }
+      const r = simuler(b, rr);
+      const jours = Math.round((b[b.length-1].t - b[0].t)/86400000);
+      const seuil = Math.round(100/(1 + rr));
+      $('btRes').innerHTML =
+        '<div>' + sym + ' · ' + (tf >= 60 ? 'H' + tf/60 : 'M' + tf) + ' · ' + b.length + ' bougies (~' + jours + ' jours)</div>' +
+        '<table style="width:100%;border-collapse:collapse;font-size:13px;margin-top:6px"><tr style="opacity:.6"><td></td><td>Trades</td><td>Réussite</td><td>Total</td><td>Moy.</td></tr>' +
+        ['FVG','OB','BPR'].map(t => ligne(t, r.filter(x => x.type === t), rr)).join('') +
+        ligne('TOUT', r, rr) + '</table>' +
+        '<div style="margin-top:8px">Seuil de rentabilité à ' + rr + 'R : ' + seuil + ' % de réussite (avant frais et spread).</div>' +
+        (r.length < 30 ? '<div style="margin-top:4px">⚠️ Moins de 30 trades : résultat peu fiable.</div>' : '') +
+        '<div style="margin-top:4px">Limites : un BPR recoupe les FVG qui le forment (trades comptés en double dans TOUT) ; spread et glissement ignorés ; si stop et objectif tombent dans la même bougie, le stop est compté.</div>';
+    }catch(e){
+      $('btRes').textContent = 'Erreur : ' + e.message;
+    }
+  };
+})();
+
 </script>
 </body>
-  </html>
+</html>
