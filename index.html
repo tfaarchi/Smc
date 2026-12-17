@@ -203,7 +203,7 @@ function construireIdees(zones, prix, fibo){
     const bonCote = z.sens>0 ? entree <= prix : entree >= prix;
     if(!bonCote && jour.decal === 0) return;
     const s = z.sens>0 ? 1 : -1;
-    idees.push({ ...z, entree, stop, cible2:entree+s*2*risque, cible3:entree+s*3*risque });
+    idees.push({ ...z, entree, stop, cible1:entree+s*risque, cible2:entree+s*2*risque, cible3:entree+s*3*risque });
   });
   return idees;
 }
@@ -266,7 +266,7 @@ function afficherIdees(){
   const tous = etat.bougies, der = tous.length - 1;
   el.innerHTML = etat.idees.map(z => {
     const achat = z.sens > 0;
-    let statut = t('att'), couleur = '#2ecc71', entree = z.entree, c2 = z.cible2, c3 = z.cible3, lib = t('ent');
+    let statut = t('att'), couleur = '#2ecc71', entree = z.entree, c1 = z.cible1, c2 = z.cible2, c3 = z.cible3, lib = t('ent');
     const i0 = Math.max(0, tous.findIndex(x => x.t >= z.t));
     let touche = -1, confK = -1;
     for(let k=i0+2;k<=der;k++){
@@ -281,7 +281,7 @@ function afficherIdees(){
           const r = Math.abs(x.c - z.stop);
           if(conf && r > 0){
             confK = k; entree = x.c; lib = t('entc');
-            const s = achat ? 1 : -1; c2 = x.c + s*2*r; c3 = x.c + s*3*r;
+            const s = achat ? 1 : -1; c1 = x.c + s*r; c2 = x.c + s*2*r; c3 = x.c + s*3*r;
             const fr = (der - k) <= 2;
             statut = (fr ? t('con') : t('dep')).replace('{h}', hh(x.t)).replace('{s}', (achat ? t('buy') : t('sell')).toLowerCase());
             couleur = fr ? '#00e676' : '#7f8cff';
@@ -292,7 +292,7 @@ function afficherIdees(){
     return '<div class="idee" style="border-color:' + couleur + '"><b>' + (achat ? t('buy') : t('sell')) + ' : ' + z.type + '</b><br>' +
       t('forme') + ' : ' + hh(z.t) + '<br><b style="color:' + couleur + '">' + statut + '</b><br>' +
       t('zone') + ' : ' + fmt(z.bas) + ' - ' + fmt(z.haut) + '<br>' + lib + ' : ' + fmt(entree) + '<br>' +
-      t('stp') + ' : ' + fmt(z.stop) + '<br>' + t('o2') + ' : ' + fmt(c2) + '<br>' + t('o3') + ' : ' + fmt(c3) + '<br><button onclick="prendre(' + z.sens + ',' + entree + ',' + z.stop + ',' + c2 + ',2,\'' + z.type + '\')">' + t('d2') + '</button> <button onclick="prendre(' + z.sens + ',' + entree + ',' + z.stop + ',' + c3 + ',3,\'' + z.type + '\')">' + t('d3') + '</button></div>';
+      t('stp') + ' : ' + fmt(z.stop) + '<br>' + t('o1') + ' : ' + fmt(c1) + '<br>' + t('o2') + ' : ' + fmt(c2) + '<br>' + t('o3') + ' : ' + fmt(c3) + '<br><button onclick="prendre(' + z.sens + ',' + entree + ',' + z.stop + ',' + c1 + ',1,\'' + z.type + '\')">' + t('d1') + '</button> <button onclick="prendre(' + z.sens + ',' + entree + ',' + z.stop + ',' + c2 + ',2,\'' + z.type + '\')">' + t('d2') + '</button> <button onclick="prendre(' + z.sens + ',' + entree + ',' + z.stop + ',' + c3 + ',3,\'' + z.type + '\')">' + t('d3') + '</button></div>';
   }).join('');
 }
 
@@ -331,7 +331,14 @@ Object.assign(T.zh, {jt:'交易日志(模拟)', d2:'模拟开仓(2R)', d3:'模�
 Object.assign(T.ru, {jt:'Журнал (демо)', d2:'Открыть в демо (2R)', d3:'Открыть в демо (3R)', nb:'Сделки', gag:'Прибыльные', taux:'Успешность', rtot:'Итог', vid:'Очистить журнал', vid2:'Нажмите ещё раз для подтверждения', aucun:'Нет позиций.', gagne:'ПРИБЫЛЬ', perdu:'УБЫТОК'});
 Object.assign(T.de, {jt:'Journal (Demo)', d2:'In Demo eröffnen (2R)', d3:'In Demo eröffnen (3R)', nb:'Trades', gag:'Gewinner', taux:'Trefferquote', rtot:'Ergebnis', vid:'Journal löschen', vid2:'Zum Bestätigen erneut tippen', aucun:'Keine Position.', gagne:'GEWONNEN', perdu:'VERLOREN'});
 Object.assign(T.hi, {jt:'जर्नल (डेमो)', d2:'डेमो में लें (2R)', d3:'डेमो में लें (3R)', nb:'ट्रेड', gag:'जीते', taux:'सफलता दर', rtot:'परिणाम', vid:'जर्नल मिटाएँ', vid2:'पुष्टि के लिए फिर छुएँ', aucun:'कोई पोज़िशन नहीं।', gagne:'जीत', perdu:'हार'});
-function chargerJournal(){ try{ return JSON.parse(localStorage.getItem('smcJournal') || '[]'); }catch(e){ return []; } }
+Object.entries({
+  fr:['Objectif 1R','Prendre en démo (1R)'], en:['Target 1R','Take in demo (1R)'],
+  es:['Objetivo 1R','Tomar en demo (1R)'], ar:['الهدف 1R','تنفيذ تجريبي (1R)'],
+  pt:['Alvo 1R','Tomar em demo (1R)'], zh:['目标 1R','模拟开仓(1R)'],
+  ru:['Цель 1R','Открыть в демо (1R)'], de:['Ziel 1R','In Demo eröffnen (1R)'],
+  hi:['लक्ष्य 1R','डेमो में लें (1R)']
+}).forEach(([l,v]) => Object.assign(T[l], { o1:v[0], d1:v[1] }));
+  function chargerJournal(){ try{ return JSON.parse(localStorage.getItem('smcJournal') || '[]'); }catch(e){ return []; } }
 function sauverJournal(j){ try{ localStorage.setItem('smcJournal', JSON.stringify(j)); }catch(e){} }
 function prendre(sens, entree, stop, cible, rr, type){
   const j = chargerJournal();
@@ -947,7 +954,7 @@ setInterval(async () => {
   for(const a of liste){
     if(!a.tf) continue;
     try{
-      const b = await chargerBougies(a.sym, a.tf), achat = a.sens > 0, duree = a.tf*60000;
+      const b = await chargerBougies(a.sym, 15), achat = a.sens > 0, duree = 900000;
       let touche = false;
       for(let k=3;k<b.length;k++){
         const x = b[k];
@@ -1786,9 +1793,9 @@ window.addEventListener('resize', dessiner);
     avant();
     $('idees').querySelectorAll('.idee').forEach(el => {
       const bs = el.querySelectorAll('button[onclick^="prendre"]');
-      if(bs.length < 2) return;
+      if(bs.length < 3) return;
       const lire = b => b.getAttribute('onclick').match(/prendre\(([^)]*)\)/)[1].split(',');
-      const a = lire(bs[0]), c = lire(bs[1]);
+      const a = lire(bs[1]), c = lire(bs[2]);
       const b = document.createElement('button');
       b.textContent = '📋 Récap ordre';
       b.onclick = () => afficher(+a[0], +a[1], +a[2], +a[3], +c[3], a[5].replace(/'/g, ''));
@@ -2837,6 +2844,7 @@ window.addEventListener('resize', dessiner);
 })();
   /* ===== Code d'accès avant l'ouverture ===== */
 (function(){
+  return;
   const CODE_HASH = '9ec0c02a4eb31ff6d5348934c5f1250447807c9d126cefe83a03e84c17af16a8';
   const ok = () => { try{ return sessionStorage.getItem('smcCode') === '1'; }catch(e){ return false; } };
   if(CODE_HASH && ok()) return;
@@ -3254,7 +3262,7 @@ window.addEventListener('resize', dessiner);
 
   /* ---------- 6. Calendrier économique + 3. Sauvegarde ---------- */
   const cOut = carte('🧰 Outils', '<button id="calBtn" style="' + BTN + '">📅 Calendrier économique</button><button id="expBtn" style="' + BTN + '">⬆️ Exporter mes données</button><button id="impBtn" style="' + BTN + '">⬇️ Importer mes données</button><textarea id="sauvTxt" rows="4" placeholder="Le texte exporté apparaît ici. Pour importer, colle-le ici puis touche Importer." style="width:100%;margin-top:6px;background:#0e1628;color:#e6ebf5;border:1px solid #2c3a5e;border-radius:8px;padding:8px;font-size:12px"></textarea>');
-  placer(cOut);
+  const menuLat = document.querySelector('[style*="width:75%"]'); const btnOut = document.createElement('button'); btnOut.textContent = '🧰 Outils'; btnOut.style.cssText = 'display:block;width:100%;margin:8px 0;padding:12px;text-align:left'; const sousOut = document.createElement('div'); sousOut.style.display = 'none'; cOut.style.margin = '4px 0 8px'; sousOut.appendChild(cOut); btnOut.onclick = () => { sousOut.style.display = sousOut.style.display === 'none' ? 'block' : 'none'; }; menuLat.append(btnOut, sousOut);
 
   const zoneCal = document.createElement('div');
   zoneCal.innerHTML = '<div id="calW" style="height:60vh;width:300px;max-width:100%"></div><button id="calFer" style="' + BTN + '">Fermer</button>';
@@ -3294,7 +3302,7 @@ window.addEventListener('resize', dessiner);
   const ref = ($('muGo') && $('muGo').closest('.carte')) || $('journal').parentNode;
   const c = document.createElement('div');
   c.className = 'carte';
-  c.innerHTML = '<h3>🧪 Backtest</h3><div class="rangee"><select id="btTf"><option value="15">M15</option><option value="60" selected>H1</option><option value="240">H4</option></select><select id="btRR"><option value="2" selected>Objectif 2R</option><option value="3">Objectif 3R</option></select><button id="btGo">▶ Lancer</button></div><div id="btRes" class="petit" style="margin-top:8px"></div>';
+  c.innerHTML = '<h3>🧪 Backtest</h3><div class="rangee"><select id="btTf"><option value="5">M5</option><option value="15">M15</option><option value="30">M30</option><option value="60" selected>H1</option><option value="240">H4</option></select><select id="btRR"><option value="1">Objectif 1R</option><option value="2" selected>Objectif 2R</option><option value="3">Objectif 3R</option></select></div><div class="rangee" style="margin-top:8px"><input id="btN" type="number" min="1" value="7" style="width:70px"><select id="btU"><option value="h">Heures</option><option value="j" selected>Jours</option><option value="m">Mois</option></select><button id="btOk">OK</button></div><div id="btPer" class="petit" style="margin-top:6px">Période : à valider avec OK</div><button id="btGo" style="margin-top:8px" disabled>▶ Lancer</button><div id="btRes" class="petit" style="margin-top:8px"></div>';
   ref.insertAdjacentElement('afterend', c);
 
   /* Rejoue chaque zone : touche → bougie de confirmation → stop ou objectif */
@@ -3339,17 +3347,17 @@ window.addEventListener('resize', dessiner);
       '<td>' + (tot/a.length >= 0 ? '+' : '') + (tot/a.length).toFixed(2) + 'R</td></tr>';
   };
 
-  $('btGo').onclick = async () => {
+  async function chargerLong(sym, tf, ms){     if(!TD[sym] || !TDTF[tf]) return chargerBougies(sym, tf);     const m = new Map(), limite = Date.now() - ms;     let fin = '';     for(let n = 0; n < 6; n++){       const url = 'https://api.twelvedata.com/time_series?symbol=' + encodeURIComponent(TD[sym]) + '&interval=' + TDTF[tf] + '&outputsize=5000&order=desc&timezone=UTC' + (fin ? '&end_date=' + encodeURIComponent(fin) : '') + '&apikey=' + CLE_TD;       const j = await (await fetch(url)).json();       if(j.status === 'error' || !j.values){ if(n === 0) throw new Error(j.message || 'Twelve Data'); break; }       const hms = d => Date.parse(d.length > 10 ? d.replace(' ', 'T') + 'Z' : d + 'T00:00:00Z');       j.values.forEach(v => { const t = hms(v.datetime); m.set(t, { t, o:+v.open, h:+v.high, l:+v.low, c:+v.close }); });       const plusVieux = j.values[j.values.length-1].datetime;       if(j.values.length < 5000 || hms(plusVieux) <= limite) break;       fin = plusVieux;     }     return [...m.values()].sort((a,b) => a.t - b.t);   }   let per = null;   $('btOk').onclick = () => {     const n = Math.round(+$('btN').value), u = $('btU').value;     if(!(n >= 1)){ toast('⚠️ Choisis un nombre'); return; }     const ms = n * (u === 'h' ? 3600000 : u === 'j' ? 86400000 : 2592000000);     per = { ms, txt: n + ' ' + (u === 'h' ? 'heure(s)' : u === 'j' ? 'jour(s)' : 'mois') };     $('btPer').textContent = '✅ Période validée : ' + per.txt;     $('btGo').disabled = false;   };   ['btN','btU'].forEach(id => { $(id).onchange = () => { per = null; $('btGo').disabled = true; $('btPer').textContent = 'Période : à valider avec OK'; }; });   $('btGo').onclick = async () => {     if(!per) return;
     const sym = etat.symbole, tf = +$('btTf').value, rr = +$('btRR').value;
     $('btRes').textContent = 'Calcul en cours...';
     try{
-      const b = await chargerBougies(sym, tf);
+      const tout = await chargerLong(sym, tf, per.ms);       const dispo = tout[tout.length-1].t - tout[0].t;       const b = tout.filter(x => x.t >= tout[tout.length-1].t - per.ms);
       if(b.length < 60){ $('btRes').textContent = 'Pas assez de bougies.'; return; }
       const r = simuler(b, rr);
       const jours = Math.round((b[b.length-1].t - b[0].t)/86400000);
-      const seuil = Math.round(100/(1 + rr));
+      const seuil = Math.round(100/(1 + rr));       const avis = '<div style="font-weight:700">Période : ' + per.txt + '</div>' + (per.ms > dispo ? '<div style="color:#f5a623">⚠️ Pas assez de bougies disponibles : test fait sur le maximum possible (~' + Math.round(dispo/86400000) + ' jours).</div>' : '');
       $('btRes').innerHTML =
-        '<div>' + sym + ' · ' + (tf >= 60 ? 'H' + tf/60 : 'M' + tf) + ' · ' + b.length + ' bougies (~' + jours + ' jours)</div>' +
+        avis + '<div>' + sym + ' · ' + (tf >= 60 ? 'H' + tf/60 : 'M' + tf) + ' · ' + b.length + ' bougies (~' + jours + ' jours)</div>' +
         '<table style="width:100%;border-collapse:collapse;font-size:13px;margin-top:6px"><tr style="opacity:.6"><td></td><td>Trades</td><td>Réussite</td><td>Total</td><td>Moy.</td></tr>' +
         ['FVG','OB','BPR'].map(t => ligne(t, r.filter(x => x.type === t), rr)).join('') +
         ligne('TOUT', r, rr) + '</table>' +
@@ -3361,7 +3369,155 @@ window.addEventListener('resize', dessiner);
     }
   };
 })();
+  /* ===== AJOUT : Déclenchement automatique (objectif 1R) + affichage du scan ===== */
+(function(){
+  const lire = () => { try{ return JSON.parse(localStorage.getItem('smcAuto')) || []; }catch(e){ return []; } };
+  const ecrire = v => { try{ localStorage.setItem('smcAuto', JSON.stringify(v)); }catch(e){} };
+  const cle = z => etat.symbole + z.type + z.sens + z.haut.toFixed(5) + z.t;
+  const nom = a => (a.sens > 0 ? 'ACHAT' : 'VENTE') + ' ' + a.sym + ' ' + a.type;
+  const heure = ms => new Date(ms).toLocaleTimeString(LOC[L]);
+  const statuts = {}, histo = [];
+  let dernier = 0, occupe = false;
+  const note = txt => { histo.unshift(heure(Date.now()) + ' · ' + txt); histo.length = Math.min(histo.length, 8); };
 
+  const carte = document.createElement('div');
+  carte.className = 'carte';
+  carte.innerHTML = '<h3>⚡ Scan automatique</h3><div id="scEtat" style="font-weight:700"></div><div id="scTemps" class="petit" style="margin-top:2px"></div><div id="scListe" style="margin-top:8px;font-size:13px"></div><div id="scLog" class="petit" style="margin-top:8px"></div><button id="scGo" style="margin-top:8px">🔍 Scanner maintenant</button>';
+  $('idees').parentNode.insertAdjacentElement('beforebegin', carte);
+
+  function afficherScan(){
+    const l = lire();
+    $('scEtat').style.color = l.length ? '#2ecc71' : '#8fa0c4';
+    $('scEtat').textContent = l.length ? '🟢 Scan actif : ' + l.length + ' idée(s) surveillée(s)' : '⚪ Scan inactif : active ⚡ sur une idée';
+    $('scListe').innerHTML = l.map(a =>
+      '<div style="padding:5px 0;border-top:1px solid #2c3a5e"><b>' + nom(a) + '</b> · confirmation M15 · entrée M5' +
+      '<br>Zone : ' + fmt(a.bas) + ' - ' + fmt(a.haut) +
+      '<br>' + (statuts[a.id] || '⏳ Pas encore scanné') + '</div>').join('');
+    $('scLog').innerHTML = histo.length ? '<b>Historique</b><br>' + histo.join('<br>') : '';
+  }
+  setInterval(() => {
+    if(!lire().length){ $('scTemps').textContent = ''; return; }
+    const reste = Math.max(0, Math.round((dernier + 15000 - Date.now())/1000));
+    $('scTemps').textContent = (dernier ? 'Dernier scan : ' + heure(dernier) + ' · ' : '') + (occupe ? 'scan en cours...' : 'prochain dans ' + reste + ' s');
+  }, 1000);
+
+  const avant = afficherIdees;
+  afficherIdees = function(){
+    avant();
+    const liste = lire();
+    $('idees').querySelectorAll('.idee').forEach((el,i) => {
+      const z = etat.idees[i]; if(!z) return;
+      const id = cle(z), actif = liste.some(a => a.id === id);
+      const b = document.createElement('button');
+      b.textContent = actif ? '⚡ Auto activé (retirer)' : '⚡ Déclenchement auto';
+      b.classList.toggle('actif', actif);
+      b.onclick = () => {
+        let l = lire();
+        if(actif){ l = l.filter(a => a.id !== id); delete statuts[id]; }
+        else {
+          l.push({ id, sym:etat.symbole, type:z.type, sens:z.sens, haut:z.haut, bas:z.bas, stop:z.stop, t:z.t, depuis:Date.now() });
+          note('⚡ Activé : ' + (z.sens > 0 ? 'ACHAT' : 'VENTE') + ' ' + etat.symbole + ' ' + z.type);
+        }
+        ecrire(l); afficherIdees();
+        if(!actif) scanner();
+      };
+      el.appendChild(b);
+    });
+    afficherScan();
+  };
+
+  async function scanner(){
+    if(occupe) return;
+    occupe = true;
+    let l = lire(), change = false;
+    for(const a of l.slice()){
+      try{
+        const b = await chargerBougies(a.sym, 15), b5 = await chargerBougies(a.sym, 5), achat = a.sens > 0, duree = 900000;
+        let touche = false, fini = false;
+        for(let k=3;k<b.length;k++){
+          const x = b[k];
+          if(x.t < a.t + 3600000 || x.t + duree > Date.now()) continue;
+          if(achat ? x.c < a.bas : x.c > a.haut){
+            l = l.filter(y => y.id !== a.id); change = true; fini = true;
+            note('❌ ' + nom(a) + ' : zone invalidée, surveillance retirée');
+            break;
+          }
+          if(x.l <= a.haut && x.h >= a.bas) touche = true;
+          if(!touche) continue;
+          const p = b.slice(k-3,k);
+          const ok = achat ? x.c > x.o && x.c > Math.max(...p.map(q => q.h))
+                           : x.c < x.o && x.c < Math.min(...p.map(q => q.l));
+          if(!ok) continue;
+          l = l.filter(y => y.id !== a.id); change = true; fini = true;
+          const e = b5.find(q => q.t >= x.t + duree);
+          const entree = e ? e.o : x.c;
+          const r = Math.abs(entree - a.stop);
+          if(x.t + duree >= a.depuis && r > 0 && (achat ? entree > a.stop : entree < a.stop)){
+            const j = chargerJournal(), s = achat ? 1 : -1;
+            j.push({ id:Date.now() + Math.floor(Math.random()*1000), sym:a.sym, type:a.type, sens:a.sens, entree, stop:a.stop, cible:entree + s*r, rr:1, t:Date.now(), etat:'ouvert', taille:1, auto:true });
+            sauverJournal(j); afficherJournal();
+            note('✅ Trade pris : ' + nom(a) + ' à ' + fmt(entree) + ' (entrée M5)');
+            toast('⚡ Trade auto pris : ' + a.sym + ' ' + a.type);
+          } else note('ℹ️ ' + nom(a) + ' : confirmation déjà passée avant l’activation, ignorée');
+          break;
+        }
+        if(!fini) statuts[a.id] = touche ? '🟠 Zone touchée : attente de la confirmation M15' : '⏳ Zone pas encore touchée';
+      }catch(e){ statuts[a.id] = '⚠️ Données indisponibles'; }
+    }
+    dernier = Date.now();
+    occupe = false;
+    if(change){ ecrire(l); afficherIdees(); } else afficherScan();
+  }
+  $('scGo').onclick = scanner;
+  setInterval(scanner, 15000);
+  setTimeout(scanner, 3000);
+
+  setInterval(() => {
+    if(chargerJournal().some(p => p.auto && p.etat !== 'ferme')) verifierPositions();
+  }, 20000);
+  afficherScan();
+})();
+  /* ===== AJOUT : confirmation des idées en M15 ===== */
+(function(){
+  const c15 = {}, vu = {};
+  async function maj(){
+    const sym = etat.symbole;
+    try{ c15[sym] = await chargerBougies(sym, 15); }catch(e){ return; }
+    const d = c15[sym][c15[sym].length-1], sig = d.t + '|' + d.c;
+    if(vu[sym] !== sig){ vu[sym] = sig; if(sym === etat.symbole) afficherIdees(); }
+  }
+  const avant = afficherIdees;
+  afficherIdees = function(){
+    const b = c15[etat.symbole], vrai = etat.bougies;
+    if(b && b.length > 5) etat.bougies = b;
+    try{ avant(); }finally{ etat.bougies = vrai; }
+  };
+  setInterval(maj, 20000);
+  setTimeout(maj, 2000);
+  $('symbole').addEventListener('change', () => setTimeout(maj, 500));
+})();
+  /* ===== AJOUT : Fenêtre flottante du scan ===== */
+(function(){
+  const lire = () => { try{ return JSON.parse(localStorage.getItem('smcAuto')) || []; }catch(e){ return []; } };
+  const f = document.createElement('div');
+  f.style.cssText = 'display:none;position:fixed;left:8px;bottom:70px;width:230px;max-height:40vh;overflow:auto;z-index:120;background:#141c2e;border:1px solid #2c3a5e;border-radius:12px;padding:8px 10px;font-size:12px;box-shadow:0 2px 10px rgba(0,0,0,.5)';
+  f.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center"><b id="fwT">⚡ Scan</b><button id="fwM" style="padding:2px 10px">–</button></div><div id="fwB" style="margin-top:6px"></div>';
+  document.body.appendChild(f);
+  let reduit = false;
+  $('fwM').onclick = () => {
+    reduit = !reduit;
+    $('fwB').style.display = reduit ? 'none' : 'block';
+    $('fwM').textContent = reduit ? '+' : '–';
+  };
+  setInterval(() => {
+    const actif = lire().length > 0;
+    f.style.display = actif ? 'block' : 'none';
+    if(!actif) return;
+    const enCours = $('scTemps').textContent.includes('en cours');
+    $('fwT').textContent = enCours ? '🔄 Scan en cours...' : '⚡ Scan actif';
+    $('fwB').innerHTML = '<div class="petit">' + $('scTemps').textContent + '</div>' + $('scListe').innerHTML;
+  }, 500);
+})();
 </script>
 </body>
-</html>
+  </html>
