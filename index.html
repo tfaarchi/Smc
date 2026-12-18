@@ -3302,11 +3302,10 @@ window.addEventListener('resize', dessiner);
   const ref = ($('muGo') && $('muGo').closest('.carte')) || $('journal').parentNode;
   const c = document.createElement('div');
   c.className = 'carte';
-  c.innerHTML = '<h3>🧪 Backtest</h3><div class="rangee"><select id="btTf"><option value="5">M5</option><option value="15">M15</option><option value="30">M30</option><option value="60" selected>H1</option><option value="240">H4</option></select><select id="btRR"><option value="1">Objectif 1R</option><option value="2" selected>Objectif 2R</option><option value="3">Objectif 3R</option></select></div><div class="rangee" style="margin-top:8px"><input id="btN" type="number" min="1" value="7" style="width:70px"><select id="btU"><option value="h">Heures</option><option value="j" selected>Jours</option><option value="m">Mois</option></select><button id="btOk">OK</button></div><div id="btPer" class="petit" style="margin-top:6px">Période : à valider avec OK</div><button id="btGo" style="margin-top:8px" disabled>▶ Lancer</button><div id="btRes" class="petit" style="margin-top:8px"></div>';
+  c.innerHTML = '<h3>🧪 Backtest</h3><div class="rangee"><select id="btTf"><option value="5">M5</option><option value="15">M15</option><option value="30">M30</option><option value="60" selected>H1</option><option value="240">H4</option></select><select id="btRR"><option value="1">Objectif 1R</option><option value="2" selected>Objectif 2R</option><option value="3">Objectif 3R</option></select></div><div class="rangee" style="margin-top:8px"><input id="btN" type="number" min="1" value="7" style="width:70px"><select id="btU"><option value="h">Heures</option><option value="j" selected>Jours</option><option value="m">Mois</option></select><button id="btOk">OK</button></div><div id="btPer" class="petit" style="margin-top:6px">Période : à valider avec OK</div><div class="rangee" style="margin-top:8px"><label>Mise ($) <input id="btMise" type="number" min="0.01" step="0.01" value="1" style="width:70px"></label><label>Spread (prix) <input id="btSp" type="number" min="0" step="any" value="0" style="width:70px"></label><label>Levier 1: <input id="btLev" type="number" min="1" value="100" style="width:70px"></label></div><label style="display:block;margin-top:8px"><input id="btNews" type="checkbox" checked> Exclure les news</label><div class="petit">Écarte les trades pendant les bougies anormalement grandes et pendant les heures de news listées ci-dessous.</div><textarea id="btNL" rows="3" placeholder="Heures de news, une par ligne : 2026-12-11 13:30" style="width:100%;margin-top:6px;background:#0e1628;color:#e6ebf5;border:1px solid #2c3a5e;border-radius:8px;padding:8px;font-size:12px"></textarea><label>Marge (min) avant/après <input id="btM" type="number" min="0" value="30" style="width:70px"></label><button id="btGo" style="margin-top:8px" disabled>▶ Lancer</button><div id="btRes" class="petit" style="margin-top:8px"></div>';
   ref.insertAdjacentElement('afterend', c);
-
-  /* Rejoue chaque zone : touche → bougie de confirmation → stop ou objectif */
-  function simuler(b, rr){
+  function simuler(b, rr, bad, sp, mise, lev){
+    bad = bad || [];
     let zones = detecterFVG(b).concat(detecterOB(b));
     zones = zones.concat(detecterBPR(zones.filter(z => z.type === 'FVG')));
     const out = [];
@@ -3315,11 +3314,11 @@ window.addEventListener('resize', dessiner);
       const seg = b.slice(Math.max(0, z.i - 60), z.i + 1);
       const marge = (Math.max(...seg.map(x => x.h)) - Math.min(...seg.map(x => x.l))) * 0.02;
       const stop = achat ? z.bas - marge : z.haut + marge;
-      let touche = false, ent = null, cible = null;
+      let touche = false, ent = null, cible = null, tN = false, rEff = 0;
       for(let k = z.i + 2; k < b.length; k++){
         const x = b[k];
         if(ent === null){
-          if(achat ? x.c < z.bas : x.c > z.haut) return;           /* zone invalidée */
+          if(achat ? x.c < z.bas : x.c > z.haut) return;
           if(x.l <= z.haut && x.h >= z.bas) touche = true;
           if(!touche) continue;
           const p = b.slice(Math.max(0, k - 3), k);
@@ -3327,18 +3326,35 @@ window.addEventListener('resize', dessiner);
           const ok = achat ? x.c > x.o && x.c > Math.max(...p.map(q => q.h))
                            : x.c < x.o && x.c < Math.min(...p.map(q => q.l));
           const r = Math.abs(x.c - stop);
-          if(ok && r > 0 && (achat ? x.c > stop : x.c < stop)){ ent = x.c; cible = x.c + s*rr*r; }
+          if(ok && r > 0 && (achat ? x.c > stop : x.c < stop)){
+            if(bad[k]) continue;
+            if(sp >= rr*r) return; ent = x.c + s*sp; cible = x.c + s*rr*r; rEff = Math.abs(ent - stop);
+          }
         } else {
+          if(bad[k]) tN = true;
           const st = achat ? x.l <= stop : x.h >= stop;
           const ci = achat ? x.h >= cible : x.l <= cible;
-          if(st){ out.push({ type:z.type, r:-1 }); return; }       /* stop d'abord si les deux dans la même bougie */
-          if(ci){ out.push({ type:z.type, r:rr }); return; }
+          if(st){ if(!tN) out.push({ type:z.type, r:-1, mg:mise*ent/(rEff*lev) }); return; }
+          if(ci){ if(!tN) out.push({ type:z.type, r:(cible-ent)*s/rEff, mg:mise*ent/(rEff*lev) }); return; }
         }
       }
     });
     return out;
   }
 
+  function marquerNews(b){
+    const marge = Math.max(0, +$('btM').value || 0)*60000;
+    const dur = +$('btTf').value*60000;
+    const heures = $('btNL').value.split('\n').map(s => Date.parse(s.trim().replace(' ', 'T'))).filter(n => !isNaN(n));
+    return b.map((x,i) => {
+      if(heures.some(h => h + marge >= x.t && h - marge <= x.t + dur)) return true;
+      if(i < 30) return false;
+      let moy = 0;
+      for(let j = i - 30; j < i; j++) moy += b[j].h - b[j].l;
+      moy /= 30;
+      return moy > 0 && (x.h - x.l) > 3*moy;
+    });
+  }
   const ligne = (nom, a, rr) => {
     if(!a.length) return '<tr><td>' + nom + '</td><td>0</td><td>-</td><td>-</td><td>-</td></tr>';
     const g = a.filter(x => x.r > 0).length, tot = a.reduce((s,x) => s + x.r, 0);
@@ -3353,14 +3369,14 @@ window.addEventListener('resize', dessiner);
     try{
       const tout = await chargerLong(sym, tf, per.ms);       const dispo = tout[tout.length-1].t - tout[0].t;       const b = tout.filter(x => x.t >= tout[tout.length-1].t - per.ms);
       if(b.length < 60){ $('btRes').textContent = 'Pas assez de bougies.'; return; }
-      const r = simuler(b, rr);
+      const bad = $('btNews').checked ? marquerNews(b) : []; const sp = Math.max(0, parseFloat($('btSp').value) || 0), mise = Math.max(0.01, parseFloat($('btMise').value) || 1), lev = Math.max(1, parseFloat($('btLev').value) || 1); const r = simuler(b, rr, bad, sp, mise, lev); const totR = r.reduce((s,x) => s + x.r, 0), mgMax = r.length ? Math.max(...r.map(x => x.mg || 0)) : 0, cap = parseFloat($('capital').value) || 0;
       const jours = Math.round((b[b.length-1].t - b[0].t)/86400000);
-      const seuil = Math.round(100/(1 + rr));       const avis = '<div style="font-weight:700">Période : ' + per.txt + '</div>' + (per.ms > dispo ? '<div style="color:#f5a623">⚠️ Pas assez de bougies disponibles : test fait sur le maximum possible (~' + Math.round(dispo/86400000) + ' jours).</div>' : '');
+      const seuil = Math.round(100/(1 + rr));       const avis = '<div style="font-weight:700">Période : ' + per.txt + '</div>' + ($('btNews').checked ? '<div>News exclues : ' + bad.filter(Boolean).length + ' bougies écartées</div>' : '') + (per.ms > dispo ? '<div style="color:#f5a623">⚠️ Pas assez de bougies disponibles : test fait sur le maximum possible (~' + Math.round(dispo/86400000) + ' jours).</div>' : '');
       $('btRes').innerHTML =
         avis + '<div>' + sym + ' · ' + (tf >= 60 ? 'H' + tf/60 : 'M' + tf) + ' · ' + b.length + ' bougies (~' + jours + ' jours)</div>' +
         '<table style="width:100%;border-collapse:collapse;font-size:13px;margin-top:6px"><tr style="opacity:.6"><td></td><td>Trades</td><td>Réussite</td><td>Total</td><td>Moy.</td></tr>' +
         ['FVG','OB','BPR'].map(t => ligne(t, r.filter(x => x.type === t), rr)).join('') +
-        ligne('TOUT', r, rr) + '</table>' +
+        ligne('TOUT', r, rr) + '</table>' + '<div style="margin-top:6px"><b>Mise ' + mise + ' $ par trade · spread ' + sp + ' · levier 1:' + lev + '</b><br>Résultat : ' + (totR >= 0 ? '+' : '') + (totR*mise).toFixed(2) + ' $<br>Marge maximale nécessaire : ' + mgMax.toFixed(2) + ' $' + (cap && mgMax > cap ? ' <span style="color:#ff5c5c">⚠️ supérieure à ton capital (' + cap + ' $)</span>' : '') + '</div>' +
         '<div style="margin-top:8px">Seuil de rentabilité à ' + rr + 'R : ' + seuil + ' % de réussite (avant frais et spread).</div>' +
         (r.length < 30 ? '<div style="margin-top:4px">⚠️ Moins de 30 trades : résultat peu fiable.</div>' : '') +
         '<div style="margin-top:4px">Limites : un BPR recoupe les FVG qui le forment (trades comptés en double dans TOUT) ; spread et glissement ignorés ; si stop et objectif tombent dans la même bougie, le stop est compté.</div>';
@@ -3518,6 +3534,290 @@ window.addEventListener('resize', dessiner);
     $('fwB').innerHTML = '<div class="petit">' + $('scTemps').textContent + '</div>' + $('scListe').innerHTML;
   }, 500);
 })();
+  /* ===== AJOUT : Backtest réaliste (stratégies, période, spread, levier) ===== */
+(function(){
+  const ancienne = $('btGo') && $('btGo').closest('.carte');
+  const FOREX = ['EURUSD','GBPUSD','AUDUSD'];
+  const SPREADS = { XAUUSD:0.3, XAUTUSD:1, EURUSD:1.2, GBPUSD:1.8, AUDUSD:1.5, BTCUSD:20, ETHUSD:1.5, BNBUSD:0.5, SOLUSD:0.15, XRPUSD:0.003, ADAUSD:0.001, DOGEUSD:0.0005, LTCUSD:0.2 };
+
+  const section = (k, titre, html) =>
+    '<div style="border-top:1px solid #2c3a5e;padding:10px 0">' +
+    '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px">' +
+    '<div data-tit="' + k + '" style="flex:1;cursor:pointer;padding:6px 0"><b>' + titre + '</b> <span data-chev="' + k + '" style="opacity:.7">▸</span><div class="petit" data-sum="' + k + '"></div></div>' +
+    '<input type="checkbox" data-on="' + k + '" style="display:none">' +
+    '<button type="button" data-sw="' + k + '" style="min-width:104px;padding:8px 10px;border-radius:20px;border:0;font-weight:bold;background:#3a4560;color:#aab4cc">○ DÉSACTIVÉ</button></div>' +
+    '<div data-corps="' + k + '" style="display:none;margin-top:8px;opacity:.55">' + html +
+    '<div style="margin-top:8px"><button data-ok="' + k + '">OK</button> <span class="petit" data-msg="' + k + '"></span></div></div></div>';
+  const champ = (id, v, l) => '<input id="' + id + '" type="number" step="any" min="0" value="' + v + '" style="width:' + l + 'px;padding:8px;border-radius:8px;border:1px solid #2c3a5e;background:#1f2a44;color:#e6ebf5">';
+
+  const c = document.createElement('div');
+  c.className = 'carte';
+  c.innerHTML = '<h3>🧪 Backtest</h3>' +
+    '<div class="rangee" style="margin-bottom:10px"><label>Unité <select id="bxTf"><option value="5">M5</option><option value="15">M15</option><option value="30">M30</option><option value="60" selected>H1</option><option value="240">H4</option></select></label></div>' +
+    section('strat', '🧠 Stratégies', ['FVG','OB','BPR'].map(s => '<label style="display:block;padding:6px 0"><input type="checkbox" data-s="' + s + '" checked> ' + (s === 'OB' ? 'Order Block' : s) + '</label>').join('')) +
+    section('per', '📅 Période', '<div class="rangee">' + champ('bxN', 7, 80) + '<select id="bxU"><option value="h">Heures</option><option value="j" selected>Jours</option><option value="m">Mois</option></select></div>') +
+    section('rr', '🎯 Objectif', '<select id="bxRR"><option value="1">1R</option><option value="2" selected>2R</option><option value="3">3R</option></select>') +
+    section('sp', '↔️ Spread', '<div class="rangee">' + champ('bxSp', 0, 100) + '<span id="bxSpU"></span></div><div class="petit" style="margin-top:4px">Valeur indicative : mets le spread réel de ton courtier.</div>') +
+    section('news', '📰 News économiques', '<div class="rangee">Pas de trade <input id="bxNa" type="number" min="0" value="30" style="width:60px;padding:8px;border-radius:8px;border:1px solid #2c3a5e;background:#1f2a44;color:#e6ebf5"> min avant et <input id="bxNb" type="number" min="0" value="30" style="width:60px;padding:8px;border-radius:8px;border:1px solid #2c3a5e;background:#1f2a44;color:#e6ebf5"> min après</div>' +
+      '<label style="display:block;padding:6px 0"><input type="checkbox" id="bxNfp" checked> NFP automatique (1er vendredi du mois, 8h30 New York)</label>' +
+      '<div class="petit">Autres news (CPI, FOMC...) : une par ligne, heure UTC, format <b>AAAA-MM-JJ HH:MM</b></div>' +
+      '<textarea id="bxNl" rows="4" placeholder="2026-12-10 13:30" style="width:100%;margin-top:4px;background:#0e1628;color:#e6ebf5;border:1px solid #2c3a5e;border-radius:8px;padding:8px;font-size:12px"></textarea>') +
+    section('lev', '⚖️ Effet de levier', '<div style="display:grid;gap:8px"><label>Levier 1: ' + champ('bxLev', 100, 90) + '</label><label>Capital ($) ' + champ('bxCap', 100, 100) + '</label><label>Risque par trade (%) ' + champ('bxRisk', 1, 70) + '</label></div>') +
+    '<button id="bxGo" style="margin-top:8px;width:100%;padding:12px">▶ Lancer le backtest</button>' +
+    '<div id="bxRes" class="petit" style="margin-top:10px"></div>';
+  if(ancienne) ancienne.replaceWith(c);
+  else $('journal').parentNode.insertAdjacentElement('afterend', c);
+
+  const q = s => c.querySelector(s);
+  const valide = {};   /* réglages validés avec OK */
+  const actif = k => q('[data-on="' + k + '"]').checked;
+  const msg = (k, t) => {
+    q('[data-msg="' + k + '"]').textContent = t;
+    q('[data-sum="' + k + '"]').textContent = t.startsWith('✅') ? t.slice(2).replace('Validé :', '').trim() : (t ? '⚠️ à valider' : '');
+  };
+  const ouvrir = (k, o) => {
+    q('[data-corps="' + k + '"]').style.display = o ? 'block' : 'none';
+    q('[data-chev="' + k + '"]').textContent = o ? '▾' : '▸';
+  };
+  const majSw = k => {
+    const on = actif(k), sw = q('[data-sw="' + k + '"]');
+    sw.textContent = on ? '● ACTIVÉ' : '○ DÉSACTIVÉ';
+    sw.style.background = on ? '#2ecc71' : '#3a4560';
+    sw.style.color = on ? '#06210f' : '#aab4cc';
+    q('[data-corps="' + k + '"]').style.opacity = on ? 1 : .55;
+  };
+  const majSpread = () => {
+    const s = etat.symbole;
+    $('bxSp').value = SPREADS[s] ?? 0;
+    $('bxSpU').textContent = FOREX.includes(s) ? 'pips (' + s + ')' : '$ de prix (' + s + ')';
+    delete valide.sp; msg('sp', '');
+  };
+  majSpread();
+  $('symbole').addEventListener('change', majSpread);
+
+  const lecteurs = {
+    strat(){
+      const l = [...c.querySelectorAll('[data-s]:checked')].map(x => x.dataset.s);
+      if(!l.length) throw new Error('Choisis au moins une stratégie');
+      return { v:l, txt:l.join(' + ') };
+    },
+    per(){
+      const n = +$('bxN').value, u = $('bxU').value;
+      if(!(n > 0)) throw new Error('Nombre invalide');
+      return { v:n * { h:3600000, j:86400000, m:2592000000 }[u], txt:n + ' ' + { h:'heure(s)', j:'jour(s)', m:'mois' }[u] };
+    },
+    rr(){ const v = +$('bxRR').value; return { v, txt:v + 'R' }; },
+    sp(){
+      const n = +$('bxSp').value, fx = FOREX.includes(etat.symbole);
+      if($('bxSp').value === '' || !(n >= 0)) throw new Error('Spread invalide');
+      return { v:fx ? n*0.0001 : n, sym:etat.symbole, txt:n + (fx ? ' pips' : ' $') };
+    },
+    news(){
+      const a = +$('bxNa').value, b = +$('bxNb').value, nfp = $('bxNfp').checked, liste = [];
+      if(!(a >= 0 && b >= 0)) throw new Error('Minutes invalides');
+      $('bxNl').value.split('\n').map(l => l.trim()).filter(Boolean).forEach(l => {
+        const m = l.match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})$/);
+        const t = m ? Date.UTC(+m[1], m[2]-1, +m[3], +m[4], +m[5]) : NaN;
+        if(isNaN(t)) throw new Error('Ligne invalide : ' + l);
+        liste.push(t);
+      });
+      if(!nfp && !liste.length) throw new Error('Active le NFP ou ajoute une news');
+      return { v:{ a, b, nfp, liste }, txt:'±' + a + '/' + b + ' min, ' + (nfp ? 'NFP auto, ' : '') + liste.length + ' news ajoutée(s)' };
+    },
+    lev(){
+      const lev = +$('bxLev').value, cap = +$('bxCap').value, risk = +$('bxRisk').value;
+      if(!(lev >= 1 && cap > 0 && risk > 0 && risk <= 100)) throw new Error('Valeurs invalides');
+      return { v:{ lev, cap, risk }, txt:'1:' + lev + ', ' + cap + ' $, risque ' + risk + ' %' };
+    }
+  };
+  c.addEventListener('click', e => {
+    const sw = e.target.closest('[data-sw]');
+    if(sw){ const cb = q('[data-on="' + sw.dataset.sw + '"]'); cb.checked = !cb.checked; cb.dispatchEvent(new Event('change', { bubbles:true })); return; }
+    const tit = e.target.closest('[data-tit]');
+    if(tit){ const k = tit.dataset.tit; ouvrir(k, q('[data-corps="' + k + '"]').style.display === 'none'); return; }
+    const k = e.target.dataset && e.target.dataset.ok;
+    if(!k) return;
+    try{ valide[k] = lecteurs[k](); msg(k, '✅ Validé : ' + valide[k].txt); ouvrir(k, false); }
+    catch(x){ delete valide[k]; msg(k, '⚠️ ' + x.message); }
+  });
+  c.addEventListener('change', e => {
+    const on = e.target.dataset.on;
+    if(on){ majSw(on); ouvrir(on, e.target.checked); return; }
+    const corps = e.target.closest('[data-corps]');
+    if(corps){ delete valide[corps.dataset.corps]; msg(corps.dataset.corps, 'À valider avec OK'); }
+  });
+
+  async function charger(sym, tf, ms){
+    if(!TD[sym] || !TDTF[tf]) return chargerBougies(sym, tf);
+    const m = new Map(), limite = Date.now() - ms;
+    const hms = d => Date.parse(d.length > 10 ? d.replace(' ', 'T') + 'Z' : d + 'T00:00:00Z');
+    let fin = '';
+    for(let n = 0; n < 6; n++){
+      const url = 'https://api.twelvedata.com/time_series?symbol=' + encodeURIComponent(TD[sym]) + '&interval=' + TDTF[tf] + '&outputsize=5000&order=desc&timezone=UTC' + (fin ? '&end_date=' + encodeURIComponent(fin) : '') + '&apikey=' + CLE_TD;
+      const j = await (await fetch(url)).json();
+      if(j.status === 'error' || !j.values || !j.values.length){ if(n === 0) throw new Error(j.message || 'Twelve Data'); break; }
+      j.values.forEach(v => { const t = hms(v.datetime); m.set(t, { t, o:+v.open, h:+v.high, l:+v.low, c:+v.close }); });
+      const vieux = j.values[j.values.length-1].datetime;
+      if(j.values.length < 5000 || hms(vieux) <= limite) break;
+      fin = vieux;
+    }
+    return [...m.values()].sort((a,b) => a.t - b.t);
+  }
+
+  function zonesDe(b, strats){
+    const fvg = detecterFVG(b);
+    let z = [];
+    if(strats.includes('FVG')) z = z.concat(fvg);
+    if(strats.includes('OB')){
+      /* moyenne calculée uniquement sur les bougies passées */
+      let somme = 0; const corps = b.map(x => Math.abs(x.c - x.o));
+      for(let i = 0; i < b.length; i++){
+        const nb = Math.min(i, 100), moy = nb ? somme/nb : Infinity;
+        if(i >= 20 && corps[i] > 1.2*moy){
+          const p = b[i-1], h = b[i].c > b[i].o;
+          if(h && p.c < p.o) z.push({ type:'OB', sens:1, haut:p.h, bas:p.l, i:i-1 });
+          if(!h && p.c > p.o) z.push({ type:'OB', sens:-1, haut:p.h, bas:p.l, i:i-1 });
+        }
+        somme += corps[i];
+        if(i >= 100) somme -= corps[i-100];
+      }
+    }
+    if(strats.includes('BPR')){
+      for(let a = 0; a < fvg.length; a++) for(let d = a+1; d < fvg.length; d++){
+        const A = fvg[a], B = fvg[d];
+        if(B.i - A.i > 50) break;
+        if(A.sens === B.sens) continue;
+        const haut = Math.min(A.haut, B.haut), bas = Math.max(A.bas, B.bas);
+        if(haut > bas) z.push({ type:'BPR', sens:B.sens, haut, bas, i:B.i });
+      }
+    }
+    return z;
+  }
+
+  /* 1er vendredi du mois à 8h30 New York, converti en UTC (gère l'heure d'été) */
+  function nfpEntre(t0, t1){
+    const h = new Intl.DateTimeFormat('en-US', { timeZone:'America/New_York', hour:'numeric', hourCycle:'h23' });
+    const r = [], d = new Date(t0); d.setUTCDate(1); d.setUTCHours(0,0,0,0);
+    while(d.getTime() <= t1 + 86400000){
+      const j = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1 + (5 - new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1)).getUTCDay() + 7) % 7));
+      const e = [12, 13].map(H => Date.UTC(j.getUTCFullYear(), j.getUTCMonth(), j.getUTCDate(), H, 30)).find(x => +h.format(x) === 8);
+      if(e) r.push(e);
+      d.setUTCMonth(d.getUTCMonth() + 1);
+    }
+    return r;
+  }
+  function fenetreNews(o, t0, t1){
+    const ev = o.liste.concat(o.nfp ? nfpEntre(t0, t1) : []);
+    return t => ev.some(e => t >= e - o.a*60000 && t <= e + o.b*60000);
+  }
+
+  /* Les bougies = prix bid. Achat : entrée à l'ask. Vente : sortie à l'ask. */
+  function simuler(b, strats, rr, sp, nw, tfMs){
+    const out = [];
+    zonesDe(b, strats).forEach(z => {
+      const achat = z.sens > 0, s = achat ? 1 : -1;
+      let hi = -Infinity, lo = Infinity;
+      for(let n = Math.max(0, z.i-60); n <= z.i; n++){ hi = Math.max(hi, b[n].h); lo = Math.min(lo, b[n].l); }
+      const marge = (hi - lo)*0.02, stop = achat ? z.bas - marge : z.haut + marge;
+      let touche = false, tr = null;
+      for(let k = z.i+2; k < b.length; k++){
+        const x = b[k];
+        if(!tr){
+          if(achat ? x.c < z.bas : x.c > z.haut) return;
+          if(x.l <= z.haut && x.h >= z.bas) touche = true;
+          if(!touche) continue;
+          const p = b.slice(Math.max(0, k-3), k);
+          const ok = achat ? x.c > x.o && x.c > Math.max(...p.map(y => y.h))
+                           : x.c < x.o && x.c < Math.min(...p.map(y => y.l));
+          if(!ok) continue;
+          if(nw && nw.est(x.t + tfMs)){ nw.bloques++; continue; }
+          const entree = achat ? x.c + sp : x.c, r = (entree - stop)*s;
+          if(r <= 0 || (!achat && x.c + sp >= stop)) continue;
+          tr = { type:z.type, entree, dist:r, cible:entree + s*rr*r, debut:k };
+        } else {
+          const ask = achat ? 0 : sp;
+          const st = achat ? x.l <= stop : x.h + ask >= stop;
+          const ci = achat ? x.h >= tr.cible : x.l + ask <= tr.cible;
+          if(st || ci){ out.push({ ...tr, fin:k, r:st ? -1 : rr }); return; }
+        }
+      }
+    });
+    return out;
+  }
+
+  function compte(trades, o){
+    let solde = o.cap, pic = o.cap, dd = 0, reduits = 0, refuses = 0, pris = 0;
+    let ouverts = [];
+    const fermerAvant = k => {
+      ouverts.sort((a,b) => a.fin - b.fin);
+      while(ouverts.length && ouverts[0].fin <= k){
+        solde += ouverts.shift().gain;
+        pic = Math.max(pic, solde);
+        dd = Math.max(dd, (pic - solde)/pic*100);
+      }
+    };
+    trades.slice().sort((a,b) => a.debut - b.debut).forEach(t => {
+      fermerAvant(t.debut);
+      const libre = solde - ouverts.reduce((a,p) => a + p.marge, 0);
+      if(solde <= 0 || libre <= 0){ refuses++; return; }
+      let taille = solde*o.risk/100/t.dist;
+      const max = libre*o.lev/t.entree;
+      if(taille > max){ taille = max; reduits++; }
+      ouverts.push({ fin:t.fin, gain:taille*t.dist*t.r, marge:taille*t.entree/o.lev });
+      pris++;
+    });
+    fermerAvant(Infinity);
+    return { solde, dd, reduits, refuses, pris };
+  }
+
+  const ligne = (nom, a) => {
+    if(!a.length) return '<tr><td>' + nom + '</td><td>0</td><td>-</td><td>-</td></tr>';
+    const g = a.filter(x => x.r > 0).length, tot = a.reduce((s,x) => s + x.r, 0);
+    return '<tr><td>' + nom + '</td><td>' + a.length + '</td><td>' + Math.round(100*g/a.length) + '%</td><td style="color:' + (tot >= 0 ? '#2ecc71' : '#ff5c5c') + '">' + (tot >= 0 ? '+' : '') + tot.toFixed(1) + 'R</td></tr>';
+  };
+
+  $('bxGo').onclick = async () => {
+    const res = $('bxRes');
+    for(const k of Object.keys(lecteurs)){
+      if(actif(k) && !valide[k]){ toast('⚠️ Valide avec OK chaque option activée'); msg(k, '⚠️ Appuie sur OK'); return; }
+    }
+    const sym = etat.symbole, tf = +$('bxTf').value;
+    if(actif('sp') && valide.sp.sym !== sym){ toast('⚠️ Revalide le spread pour ' + sym); return; }
+    const strats = actif('strat') ? valide.strat.v : ['FVG','OB','BPR'];
+    const rr = actif('rr') ? valide.rr.v : 2;
+    const sp = actif('sp') ? valide.sp.v : 0;
+    const per = actif('per') ? valide.per : null;
+    const news = actif('news') ? valide.news.v : null;
+    $('bxGo').disabled = true;
+    res.textContent = 'Calcul en cours...';
+    try{
+      let b = await charger(sym, tf, per ? per.v : 0);
+      let avis = '';
+      if(!b.length) throw new Error('Aucune bougie reçue');
+      if(per){
+        const debut = b[b.length-1].t - per.v;
+        if(b[0].t > debut + tf*60000) avis = '<div style="color:#f5a623">⚠️ Historique plus court que la période : test fait sur ce qui est disponible.</div>';
+        b = b.filter(x => x.t >= debut);
+      }
+      if(b.length < 60){ res.textContent = 'Seulement ' + b.length + ' bougies. Allonge la période ou prends une unité plus petite.'; return; }
+      const nw = news ? { est:fenetreNews(news, b[0].t, b[b.length-1].t), bloques:0 } : null;
+      const r = simuler(b, strats, rr, sp, nw, tf*60000);
+      let html = avis + '<div><b>' + sym + '</b> · ' + (tf >= 60 ? 'H' + tf/60 : 'M' + tf) + ' · ' + b.length + ' bougies (~' + Math.round((b[b.length-1].t - b[0].t)/86400000) + ' jours)</div>' +
+        '<div>Période : ' + (per ? per.txt : 'non activée (historique par défaut)') + ' · Objectif : ' + rr + 'R · Spread : ' + (actif('sp') ? valide.sp.txt : 'non activé') + '</div>' +
+        '<table style="width:100%;border-collapse:collapse;font-size:13px;margin-top:6px"><tr style="opacity:.6"><td></td><td>Trades</td><td>Réussite</td><td>Total</td></tr>' +
+        strats.map(s => ligne(s, r.filter(x => x.type === s))).join('') + ligne('TOUT', r) + '</table>';
+      html += '<div>News : ' + (nw ? valide.news.txt + ' · entrées bloquées : ' + nw.bloques : 'non activées') + '</div>';
+      if(actif('lev')){
+        const o = valide.lev.v, k = compte(r, o), p = (k.solde/o.cap - 1)*100;
+        html += '<div style="margin-top:8px;padding:8px;border-radius:8px;background:#10192d"><b>⚖️ Compte (levier 1:' + o.lev + ')</b><br>Départ : ' + o.cap.toFixed(2) + ' $<br>Fin : <b style="color:' + (p >= 0 ? '#2ecc71' : '#ff5c5c') + '">' + k.solde.toFixed(2) + ' $ (' + (p >= 0 ? '+' : '') + p.toFixed(1) + ' %)</b><br>Baisse max (trades clôturés) : -' + k.dd.toFixed(1) + ' %<br>Trades pris : ' + k.pris + '<br>Taille réduite par manque de marge : ' + k.reduits + '<br>Trades refusés (plus de marge) : ' + k.refuses + '</div>';
+      }
+      if(r.length < 30) html += '<div style="margin-top:6px">⚠️ Moins de 30 trades : résultat peu fiable.</div>';
+      res.innerHTML = html;
+    }catch(e){ res.textContent = 'Erreur : ' + e.message; }
+    finally{ $('bxGo').disabled = false; }
+  };
+})();
+
 </script>
 </body>
-  </html>
+</html>
