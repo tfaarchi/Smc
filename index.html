@@ -3554,7 +3554,7 @@ window.addEventListener('resize', dessiner);
   c.className = 'carte';
   c.innerHTML = '<h3>🧪 Backtest</h3>' +
     '<div class="rangee" style="margin-bottom:10px"><label>Unité <select id="bxTf"><option value="5">M5</option><option value="15">M15</option><option value="30">M30</option><option value="60" selected>H1</option><option value="240">H4</option></select></label></div>' +
-    section('strat', '🧠 Stratégies', ['FVG','OB','BPR'].map(s => '<label style="display:block;padding:6px 0"><input type="checkbox" data-s="' + s + '" checked> ' + (s === 'OB' ? 'Order Block' : s) + '</label>').join('')) +
+    section('strat', '🧠 Stratégies', ['FVG','OB','BPR'].map(s => '<label style="display:block;padding:6px 0"><input type="checkbox" data-s="' + s + '" checked> ' + (s === 'OB' ? 'Order Block' : s) + '</label>').join('') + '<label style="display:block;padding:8px 0 0;border-top:1px dashed #2c3a5e;margin-top:6px"><input type="checkbox" id="bxPD" checked> FVG : discount si tendance haussière, premium si baissière</label><div class="petit">Tendance = dernier BOS/CHoCH. Zone = 50 % des 60 dernières bougies. Ne concerne que les FVG purs.</div>') +
     section('per', '📅 Période', '<div class="rangee">' + champ('bxN', 7, 80) + '<select id="bxU"><option value="h">Heures</option><option value="j" selected>Jours</option><option value="m">Mois</option></select></div>') +
     section('rr', '🎯 Objectif', '<select id="bxRR"><option value="1">1R</option><option value="2" selected>2R</option><option value="3">3R</option></select>') +
     section('sp', '↔️ Spread', '<div class="rangee">' + champ('bxSp', 0, 100) + '<span id="bxSpU"></span></div><div class="petit" style="margin-top:4px">Valeur indicative : mets le spread réel de ton courtier.</div>') +
@@ -3599,7 +3599,8 @@ window.addEventListener('resize', dessiner);
     strat(){
       const l = [...c.querySelectorAll('[data-s]:checked')].map(x => x.dataset.s);
       if(!l.length) throw new Error('Choisis au moins une stratégie');
-      return { v:l, txt:l.join(' + ') };
+      const pd = $('bxPD').checked && l.includes('FVG');
+      return { v:l, pd, txt:l.join(' + ') + (pd ? ' (FVG discount/premium)' : '') };
     },
     per(){
       const n = +$('bxN').value, u = $('bxU').value;
@@ -3664,10 +3665,44 @@ window.addEventListener('resize', dessiner);
     return [...m.values()].sort((a,b) => a.t - b.t);
   }
 
-  function zonesDe(b, strats){
+  /* Tendance à chaque bougie, sans regarder le futur (swings N=3, BOS/CHoCH sur clôture) */
+  function tendanceParBougie(b){
+    const N = 3, out = new Array(b.length).fill(0);
+    let tr = 0, hi = null, lo = null;
+    for(let k = 0; k < b.length; k++){
+      const i = k - N;
+      if(i >= N){
+        let h = true, l = true;
+        for(let j = 1; j <= N; j++){
+          if(!(b[i].h > b[i-j].h && b[i].h > b[i+j].h)) h = false;
+          if(!(b[i].l < b[i-j].l && b[i].l < b[i+j].l)) l = false;
+        }
+        if(h) hi = { p:b[i].h, cass:false };
+        if(l) lo = { p:b[i].l, cass:false };
+      }
+      const c = b[k].c;
+      if(hi && !hi.cass && c > hi.p){ hi.cass = true; tr = 1; }
+      else if(lo && !lo.cass && c < lo.p){ lo.cass = true; tr = -1; }
+      out[k] = tr;
+    }
+    return out;
+  }
+  function filtrePD(fvg, b){
+    const tr = tendanceParBougie(b);
+    return fvg.filter(z => {
+      const k = z.i + 1;                       /* le FVG est connu à la clôture de la 3e bougie */
+      if(!tr[k] || z.sens !== tr[k]) return false;
+      let hi = -Infinity, lo = Infinity;
+      for(let n = Math.max(0, k-59); n <= k; n++){ hi = Math.max(hi, b[n].h); lo = Math.min(lo, b[n].l); }
+      const mid = (hi + lo)/2, centre = (z.haut + z.bas)/2;
+      return z.sens > 0 ? centre <= mid : centre >= mid;
+    });
+  }
+
+  function zonesDe(b, strats, pd){
     const fvg = detecterFVG(b);
     let z = [];
-    if(strats.includes('FVG')) z = z.concat(fvg);
+    if(strats.includes('FVG')) z = z.concat(pd ? filtrePD(fvg, b) : fvg);
     if(strats.includes('OB')){
       /* moyenne calculée uniquement sur les bougies passées */
       let somme = 0; const corps = b.map(x => Math.abs(x.c - x.o));
@@ -3712,9 +3747,9 @@ window.addEventListener('resize', dessiner);
   }
 
   /* Les bougies = prix bid. Achat : entrée à l'ask. Vente : sortie à l'ask. */
-  function simuler(b, strats, rr, sp, nw, tfMs){
+  function simuler(b, strats, rr, sp, nw, tfMs, pd){
     const out = [];
-    zonesDe(b, strats).forEach(z => {
+    zonesDe(b, strats, pd).forEach(z => {
       const achat = z.sens > 0, s = achat ? 1 : -1;
       let hi = -Infinity, lo = Infinity;
       for(let n = Math.max(0, z.i-60); n <= z.i; n++){ hi = Math.max(hi, b[n].h); lo = Math.min(lo, b[n].l); }
@@ -3745,29 +3780,58 @@ window.addEventListener('resize', dessiner);
     return out;
   }
 
-  function compte(trades, o){
-    let solde = o.cap, pic = o.cap, dd = 0, reduits = 0, refuses = 0, pris = 0;
+  function compte(trades, o, b, tfMs){
+    let solde = o.cap, pic = o.cap, dd = 0, reduits = 0, refuses = 0, pris = 0, fermes = 0, bas = o.cap, basT = null, basN = 0, ruine = null;
     let ouverts = [];
     const fermerAvant = k => {
-      ouverts.sort((a,b) => a.fin - b.fin);
+      ouverts.sort((x,y) => x.fin - y.fin);
       while(ouverts.length && ouverts[0].fin <= k){
-        solde += ouverts.shift().gain;
+        const p = ouverts.shift();
+        solde += p.gain; fermes++;
+        const quand = b[p.fin].t + tfMs;
+        if(solde < bas){ bas = solde; basT = quand; basN = fermes; }
         pic = Math.max(pic, solde);
         dd = Math.max(dd, (pic - solde)/pic*100);
+        if(solde <= o.cap*0.01){
+          ruine = { t:quand, n:fermes, entree:b[p.debut].t, type:p.type, achat:p.achat, gain:p.gain };
+          solde = 0; ouverts = [];
+          return;
+        }
       }
     };
-    trades.slice().sort((a,b) => a.debut - b.debut).forEach(t => {
+    trades.slice().sort((x,y) => x.debut - y.debut).forEach(t => {
+      if(ruine) return;
       fermerAvant(t.debut);
+      if(ruine) return;
       const libre = solde - ouverts.reduce((a,p) => a + p.marge, 0);
       if(solde <= 0 || libre <= 0){ refuses++; return; }
       let taille = solde*o.risk/100/t.dist;
       const max = libre*o.lev/t.entree;
       if(taille > max){ taille = max; reduits++; }
-      ouverts.push({ fin:t.fin, gain:taille*t.dist*t.r, marge:taille*t.entree/o.lev });
+      ouverts.push({ fin:t.fin, debut:t.debut, type:t.type, achat:t.cible > t.entree, gain:taille*t.dist*t.r, marge:taille*t.entree/o.lev });
       pris++;
     });
-    fermerAvant(Infinity);
-    return { solde, dd, reduits, refuses, pris };
+    if(!ruine) fermerAvant(Infinity);
+    return { solde, dd, reduits, refuses, pris, fermes, bas, basT, basN, ruine };
+  }
+
+  const dh = ms => new Date(ms).toLocaleString('fr-FR', { timeZone:'UTC', day:'2-digit', month:'2-digit', year:'numeric', hour:'2-digit', minute:'2-digit' }) + ' UTC';
+  function rapportCompte(k, o, b){
+    const t0 = b[0].t;
+    const jours = ms => Math.floor((ms - t0)/86400000) + 1;
+    if(k.ruine){
+      const r = k.ruine;
+      return '<div style="margin-top:8px;padding:8px;border-radius:8px;background:#3a1218;border:1px solid #ff5c5c"><b style="color:#ff5c5c">💀 Capital tombé à zéro</b> <span class="petit">(moins de 1 % du départ)</span><br>' +
+        'Date : <b>' + dh(r.t) + '</b><br>' +
+        'Jour n° <b>' + jours(r.t) + '</b> du backtest<br>' +
+        'Après <b>' + r.n + '</b> trades clôturés (le n° ' + r.n + ' a vidé le compte)<br>' +
+        'Trade fatal : ' + r.type + ' ' + (r.achat ? 'achat' : 'vente') + ', ouvert le ' + dh(r.entree) + ', perte ' + Math.abs(r.gain).toFixed(2) + ' $<br>' +
+        '<span class="petit">Le test s\'arrête là : les trades suivants ne sont pas comptés.</span></div>';
+    }
+    if(k.bas < o.cap && k.basT){
+      return '<div style="margin-top:8px;padding:8px;border-radius:8px;background:#10192d">📉 Point le plus bas : <b>' + k.bas.toFixed(2) + ' $</b> (' + (k.bas/o.cap*100 - 100).toFixed(1) + ' %) le ' + dh(k.basT) + ', jour n° ' + jours(k.basT) + ', après ' + k.basN + ' trades. Le capital n\'est pas tombé à zéro (seuil : moins de 1 % du départ).</div>';
+    }
+    return '<div style="margin-top:8px;padding:8px;border-radius:8px;background:#10192d">✅ Le capital n\'est jamais descendu sous le capital de départ.</div>';
   }
 
   const ligne = (nom, a) => {
@@ -3801,15 +3865,17 @@ window.addEventListener('resize', dessiner);
       }
       if(b.length < 60){ res.textContent = 'Seulement ' + b.length + ' bougies. Allonge la période ou prends une unité plus petite.'; return; }
       const nw = news ? { est:fenetreNews(news, b[0].t, b[b.length-1].t), bloques:0 } : null;
-      const r = simuler(b, strats, rr, sp, nw, tf*60000);
+      const pd = actif('strat') && valide.strat.pd;
+      const r = simuler(b, strats, rr, sp, nw, tf*60000, pd);
       let html = avis + '<div><b>' + sym + '</b> · ' + (tf >= 60 ? 'H' + tf/60 : 'M' + tf) + ' · ' + b.length + ' bougies (~' + Math.round((b[b.length-1].t - b[0].t)/86400000) + ' jours)</div>' +
-        '<div>Période : ' + (per ? per.txt : 'non activée (historique par défaut)') + ' · Objectif : ' + rr + 'R · Spread : ' + (actif('sp') ? valide.sp.txt : 'non activé') + '</div>' +
+        '<div>Période : ' + (per ? per.txt : 'non activée (historique par défaut)') + ' · Filtre FVG discount/premium : ' + (pd ? 'oui' : 'non') + ' · Objectif : ' + rr + 'R · Spread : ' + (actif('sp') ? valide.sp.txt : 'non activé') + '</div>' +
         '<table style="width:100%;border-collapse:collapse;font-size:13px;margin-top:6px"><tr style="opacity:.6"><td></td><td>Trades</td><td>Réussite</td><td>Total</td></tr>' +
         strats.map(s => ligne(s, r.filter(x => x.type === s))).join('') + ligne('TOUT', r) + '</table>';
       html += '<div>News : ' + (nw ? valide.news.txt + ' · entrées bloquées : ' + nw.bloques : 'non activées') + '</div>';
       if(actif('lev')){
-        const o = valide.lev.v, k = compte(r, o), p = (k.solde/o.cap - 1)*100;
+        const o = valide.lev.v, k = compte(r, o, b, tf*60000), p = (k.solde/o.cap - 1)*100;
         html += '<div style="margin-top:8px;padding:8px;border-radius:8px;background:#10192d"><b>⚖️ Compte (levier 1:' + o.lev + ')</b><br>Départ : ' + o.cap.toFixed(2) + ' $<br>Fin : <b style="color:' + (p >= 0 ? '#2ecc71' : '#ff5c5c') + '">' + k.solde.toFixed(2) + ' $ (' + (p >= 0 ? '+' : '') + p.toFixed(1) + ' %)</b><br>Baisse max (trades clôturés) : -' + k.dd.toFixed(1) + ' %<br>Trades pris : ' + k.pris + '<br>Taille réduite par manque de marge : ' + k.reduits + '<br>Trades refusés (plus de marge) : ' + k.refuses + '</div>';
+        html += rapportCompte(k, o, b);
       }
       if(r.length < 30) html += '<div style="margin-top:6px">⚠️ Moins de 30 trades : résultat peu fiable.</div>';
       res.innerHTML = html;
