@@ -4260,64 +4260,113 @@ window.addEventListener('resize', dessiner);
   $('zoneprix').addEventListener('dblclick', () => { vue.vz = 1; vue.vo = 0; dessiner(); });
   $('zonedate').addEventListener('dblclick', () => { vue.nb = 80; vue.decal = -20; dessiner(); });
 })();
-  /* ===== Connexion sécurisée par le Worker ===== */
+  /* ===== Connexion par compte (Worker smc-api) ===== */
 (function(){
-  const W = 'https://tiny-shadow-0aee.tadidafoutsiwaarnaud.workers.dev';
+  const W = 'https://smc-api.tadidafoutsiwaarnaud.workers.dev';
+  const ANCIEN = 'https://tiny-shadow-0aee.tadidafoutsiwaarnaud.workers.dev';
   const CLE = 'acces_jeton';
   const lire = () => { try{ return localStorage.getItem(CLE) || ''; }catch(e){ return ''; } };
   const garder = v => { try{ v ? localStorage.setItem(CLE, v) : localStorage.removeItem(CLE); }catch(e){} };
-  const valide = () => { const j = lire(); return !!j && +j.split('.')[0] > Date.now()/1000; };
+  const valide = () => { const m = lire().split('.'); return m.length === 3 && +m[0] > Date.now()/1000; };
   let demarre = $('porte').style.display === 'none';
+  let creation = false;
 
   const ouvrirPorte = () => {
-    $('pm1').value = ''; $('pe').textContent = '';
+    $('pm1').value = ''; $('pe').textContent = ''; $('pb1').disabled = false;
     $('porte').style.display = 'flex';
   };
 
-  /* Ajoute le jeton à chaque demande de prix */
+  /* Champs : nom et code d'invitation */
+  const stl = $('pm1').style.cssText;
+  const champNom = document.createElement('input');
+  champNom.placeholder = 'Nom d’utilisateur'; champNom.autocapitalize = 'none'; champNom.autocomplete = 'username';
+  champNom.style.cssText = stl;
+  const champCode = document.createElement('input');
+  champCode.placeholder = 'Code d’invitation'; champCode.autocapitalize = 'characters';
+  champCode.style.cssText = stl + ';display:none';
+  $('pm1').insertAdjacentElement('beforebegin', champNom);
+  $('pm1').insertAdjacentElement('afterend', champCode);
+  $('pm1').placeholder = 'Mot de passe';
+  const bascule = document.createElement('button');
+  bascule.style.cssText = 'background:none;border:none;color:#4da3ff;text-decoration:underline;font-size:14px';
+  $('pb1').insertAdjacentElement('afterend', bascule);
+  const maj = () => {
+    champCode.style.display = creation ? '' : 'none';
+    $('pt').textContent = creation ? 'Créer un compte' : 'Connexion';
+    $('pb1').textContent = creation ? 'Créer mon compte' : 'Se connecter';
+    bascule.textContent = creation ? 'J’ai déjà un compte' : 'Créer un compte avec un code d’invitation';
+    $('pe').textContent = '';
+  };
+  bascule.onclick = () => { creation = !creation; maj(); };
+  const gateBase = gateTexte;
+  gateTexte = function(){ gateBase(); maj(); };
+  $('oubli').style.display = 'none';
+  maj();
+
+  /* Redirige les anciennes adresses et ajoute le jeton */
   const f0 = window.fetch;
   window.fetch = async function(u, o){
-    if(String(u).startsWith(W + '/time_series')){
+    let s = String(u);
+    if(s.startsWith(ANCIEN + '/time_series')) s = W + s.slice(ANCIEN.length);
+    if(s.startsWith(W + '/time_series')){
       o = Object.assign({}, o, { headers: Object.assign({}, o && o.headers, { Authorization: 'Bearer ' + lire() }) });
-      const r = await f0.call(window, u, o);
+      const r = await f0.call(window, s, o);
       if(r.status === 401){ garder(''); ouvrirPorte(); }
       return r;
     }
     return f0.apply(window, arguments);
   };
 
-  /* Bouton de connexion : vérifié par le Worker */
+  /* Données séparées par compte sur un même téléphone */
+  function basculerDonnees(nom){
+    try{
+      const proprio = localStorage.getItem('proprio_donnees');
+      if(proprio && proprio !== nom){
+        const cles = Object.keys(localStorage);
+        cles.filter(k => k.startsWith('smc')).forEach(k => {
+          localStorage.setItem('sauv:' + proprio + ':' + k, localStorage.getItem(k));
+          localStorage.removeItem(k);
+        });
+        const pre = 'sauv:' + nom + ':';
+        cles.filter(k => k.startsWith(pre)).forEach(k => localStorage.setItem(k.slice(pre.length), localStorage.getItem(k)));
+      }
+      localStorage.setItem('proprio_donnees', nom);
+    }catch(e){}
+  }
+
+  /* Bouton de connexion / création */
   $('pb1').onclick = async () => {
-    const mdp = $('pm1').value;
-    if(!mdp) return;
+    const nom = champNom.value.trim().toLowerCase(), mdp = $('pm1').value, code = champCode.value.trim();
+    if(!nom || !mdp || (creation && !code)){ $('pe').textContent = 'Remplis tous les champs'; return; }
     $('pb1').disabled = true; $('pe').textContent = '...';
     try{
-      const r = await f0.call(window, W + '/login', { method:'POST', body: JSON.stringify({ mdp }) });
+      const r = await f0.call(window, W + (creation ? '/register' : '/login'), {
+        method:'POST', headers:{ 'Content-Type':'application/json' },
+        body: JSON.stringify(creation ? { nom, mdp, code } : { nom, mdp })
+      });
       const j = await r.json();
-      if(j.jeton){
-        garder(j.jeton);
-        $('pm1').value = ''; $('pe').textContent = '';
-        $('porte').style.display = 'none';
-        if(!demarre){ demarre = true; setInterval(actualiser, 60000); }
-        actualiser();
-      } else $('pe').textContent = t('bad');
+      if(j.jeton){ basculerDonnees(nom); garder(j.jeton); location.reload(); return; }
+      $('pe').textContent = j.erreur || t('bad');
     }catch(e){ $('pe').textContent = 'Connexion impossible'; }
     $('pb1').disabled = false;
   };
   $('pm1').onkeydown = e => { if(e.key === 'Enter') $('pb1').click(); };
 
-  /* L'ancien "mot de passe oublié" ne sert plus */
-  $('oubli').style.display = 'none';
-
-  /* Déconnexion : efface aussi le jeton */
+  /* Déconnexion */
   $('sortir').onclick = () => demander(t('qdec'), () => {
     garder('');
     try{ localStorage.removeItem('smcOk'); }catch(e){}
     location.reload();
   });
 
-  /* Au démarrage : pas de jeton valide = écran de connexion */
-  if(!valide()) ouvrirPorte(); else { Object.keys(attente).forEach(k => delete attente[k]); actualiser(); }
+  /* Au démarrage */
+  if(!valide()) ouvrirPorte();
+  else {
+    $('porte').style.display = 'none';
+    Object.keys(attente).forEach(k => delete attente[k]);
+    if(!demarre){ demarre = true; setInterval(actualiser, 60000); }
+    actualiser();
+  }
 })();
   /* ===== Export et import sécurisés ===== */
 (function(){
