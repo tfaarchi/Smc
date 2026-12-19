@@ -4112,7 +4112,44 @@ window.addEventListener('resize', dessiner);
     finally{ $('bxGo').disabled = false; }
   };
 })();
-I ate the leftovers from yesterday’s meal – the couscous. 
+/* ===== Zoom à la souris sur la barre des prix et la barre des dates ===== */
+(function(){
+  const prix = $('zoneprix'), date = $('zonedate');
+  if(!prix || !date) return;
+  prix.style.cursor = 'ns-resize';
+  date.style.cursor = 'ew-resize';
+  let mode = null, depart = 0, valeur = 0;
+
+  prix.addEventListener('mousedown', e => {
+    if(e.button !== 0) return;
+    mode = 'prix'; depart = e.clientY; valeur = vue.vz;
+    e.preventDefault();
+  });
+  date.addEventListener('mousedown', e => {
+    if(e.button !== 0) return;
+    mode = 'date'; depart = e.clientX; valeur = vue.nb;
+    e.preventDefault();
+  });
+  window.addEventListener('mousemove', e => {
+    if(!mode) return;
+    if(mode === 'prix') vue.vz = Math.min(8, Math.max(0.3, valeur*Math.exp((depart - e.clientY)/150)));
+    else vue.nb = Math.round(Math.min(300, Math.max(15, valeur*Math.exp(-(e.clientX - depart)/150))));
+    dessiner();
+  });
+  window.addEventListener('mouseup', () => { mode = null; });
+
+  /* Bonus : molette de la souris sur les deux barres */
+  prix.addEventListener('wheel', e => {
+    e.preventDefault();
+    vue.vz = Math.min(8, Math.max(0.3, vue.vz*Math.exp(-e.deltaY/500)));
+    dessiner();
+  }, { passive:false });
+  date.addEventListener('wheel', e => {
+    e.preventDefault();
+    vue.nb = Math.round(Math.min(300, Math.max(15, vue.nb*Math.exp(e.deltaY/500))));
+    dessiner();
+  }, { passive:false });
+})();
 </script>
 </body>
 </html>
