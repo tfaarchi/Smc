@@ -216,7 +216,7 @@ function dessiner(){
   cx.clearRect(0,0,W,H);
   const tous = etat.bougies;
   if(tous.length < 5) return;
-  vue.decal = Math.max(-Math.round(vue.nb*0.7), Math.min(vue.decal, tous.length - 20));
+  vue.decal = Math.max(-(vue.nb - 5), Math.min(vue.decal, tous.length - 20));
   const fin = tous.length - vue.decal, debut = Math.max(0, fin - vue.nb);
   const b = tous.slice(debut, fin);
   if(b.length < 5) return;
@@ -1584,7 +1584,7 @@ window.addEventListener('resize', dessiner);
       if(axe !== 'v') vue.nb = Math.round(Math.min(300, Math.max(15, nb0*dx0/dx)));
       if(axe !== 'h') vue.vz = Math.min(8, Math.max(0.3, vz0*dy/dy0));
     } else if(e.touches.length === 1 && x0 !== null){
-      vue.decal = Math.max(-Math.round(vue.nb*0.7), Math.round(dec0 + (e.touches[0].clientX - x0) / (cv.clientWidth/vue.nb)));
+      vue.decal = Math.max(-(vue.nb - 5), Math.round(dec0 + (e.touches[0].clientX - x0) / (cv.clientWidth/vue.nb)));
     }
     dessiner();
   }, {passive:true});
