@@ -3534,7 +3534,7 @@ window.addEventListener('resize', dessiner);
     $('fwB').innerHTML = '<div class="petit">' + $('scTemps').textContent + '</div>' + $('scListe').innerHTML;
   }, 500);
 })();
-  /* ===== AJOUT : Backtest réaliste (stratégies, période, spread, levier) ===== */
+/* ===== AJOUT : Backtest réaliste (stratégies, période, spread, levier) ===== */
 (function(){
   const ancienne = $('btGo') && $('btGo').closest('.carte');
   const FOREX = ['EURUSD','GBPUSD','AUDUSD'];
@@ -3554,7 +3554,11 @@ window.addEventListener('resize', dessiner);
   c.className = 'carte';
   c.innerHTML = '<h3>🧪 Backtest</h3>' +
     '<div class="rangee" style="margin-bottom:10px"><label>Unité <select id="bxTf"><option value="5">M5</option><option value="15">M15</option><option value="30">M30</option><option value="60" selected>H1</option><option value="240">H4</option></select></label></div>' +
-    section('strat', '🧠 Stratégies', ['FVG','OB','BPR'].map(s => '<label style="display:block;padding:6px 0"><input type="checkbox" data-s="' + s + '" checked> ' + (s === 'OB' ? 'Order Block' : s) + '</label>').join('') + '<label style="display:block;padding:8px 0 0;border-top:1px dashed #2c3a5e;margin-top:6px"><input type="checkbox" id="bxPD" checked> FVG : discount si tendance haussière, premium si baissière</label><div class="petit">Tendance = dernier BOS/CHoCH. Zone = 50 % des 60 dernières bougies. Ne concerne que les FVG purs.</div>') +
+    section('strat', '🧠 Stratégies', ['FVG','OB','BPR'].map(s => '<label style="display:block;padding:6px 0"><input type="checkbox" data-s="' + s + '" checked> ' + (s === 'OB' ? 'Order Block' : s) + '</label>').join('') + '<label style="display:block;padding:8px 0 0;border-top:1px dashed #2c3a5e;margin-top:6px"><input type="checkbox" id="bxPD" checked> FVG : discount si tendance haussière, premium si baissière</label><div class="petit">Tendance = dernier BOS/CHoCH. Zone = 50 % des 60 dernières bougies. Ne concerne que les FVG purs.</div>' +
+      '<div style="border-top:1px dashed #2c3a5e;margin-top:8px;padding-top:8px"><label style="display:block"><input type="checkbox" id="bxMeth"> <b>Entrée par la méthode H4 → H1 → M5</b></label>' +
+      '<div class="petit">Remplace l’entrée simple. Zones repérées sur H1, entrée sur M5 (l’unité choisie plus haut est ignorée).</div>' +
+      '<label style="display:block;padding:4px 0 0 18px"><input type="checkbox" id="bxMC" checked> Entrée cassure</label>' +
+      '<label style="display:block;padding:4px 0 0 18px"><input type="checkbox" id="bxMR" checked> Entrée retest</label></div>') +
     section('per', '📅 Période', '<div class="rangee">' + champ('bxN', 7, 80) + '<select id="bxU"><option value="h">Heures</option><option value="j" selected>Jours</option><option value="m">Mois</option></select></div>') +
     section('rr', '🎯 Objectif', '<select id="bxRR"><option value="1">1R</option><option value="2" selected>2R</option><option value="3">3R</option></select>') +
     section('sp', '↔️ Spread', '<div class="rangee">' + champ('bxSp', 0, 100) + '<span id="bxSpU"></span></div><div class="petit" style="margin-top:4px">Valeur indicative : mets le spread réel de ton courtier.</div>') +
@@ -3562,6 +3566,13 @@ window.addEventListener('resize', dessiner);
       '<label style="display:block;padding:6px 0"><input type="checkbox" id="bxNfp" checked> NFP automatique (1er vendredi du mois, 8h30 New York)</label>' +
       '<div class="petit">Autres news (CPI, FOMC...) : une par ligne, heure UTC, format <b>AAAA-MM-JJ HH:MM</b></div>' +
       '<textarea id="bxNl" rows="4" placeholder="2026-12-10 13:30" style="width:100%;margin-top:4px;background:#0e1628;color:#e6ebf5;border:1px solid #2c3a5e;border-radius:8px;padding:8px;font-size:12px"></textarea>') +
+    section('we', '🗓️ Week-end et jours fériés', '<label style="display:block;padding:5px 0"><input type="checkbox" id="bxWs" checked> Exclure samedi et dimanche</label>' +
+      '<label style="display:block;padding:5px 0"><input type="checkbox" id="bxWf" checked> Exclure les jours de fermeture : 1er janvier, Vendredi saint, 25 décembre</label>' +
+      '<label style="display:block;padding:5px 0"><input type="checkbox" id="bxWu"> Exclure aussi les jours fériés américains <span class="petit">(marché ouvert mais très calme)</span></label>' +
+      '<div class="petit">Autres jours à exclure, une date par ligne : <b>AAAA-MM-JJ</b></div>' +
+      '<textarea id="bxWl" rows="3" placeholder="2026-12-24" style="width:100%;margin-top:4px;background:#0e1628;color:#e6ebf5;border:1px solid #2c3a5e;border-radius:8px;padding:8px;font-size:12px"></textarea>' +
+      '<div class="petit" style="margin-top:4px">Jours UTC. Aucune entrée ces jours-là. Un trade ouvert la veille peut se terminer pendant.</div>') +
+    section('lim', '🚦 Limite de trades par jour', '<div class="rangee">Maximum <input id="bxLim" type="number" min="1" step="1" value="3" style="width:70px;padding:8px;border-radius:8px;border:1px solid #2c3a5e;background:#1f2a44;color:#e6ebf5"> trade(s) par jour</div><div class="petit" style="margin-top:4px">Le jour = jour UTC de l’entrée. Les entrées suivantes du même jour sont ignorées.</div>') +
     section('lev', '⚖️ Effet de levier', '<div style="display:grid;gap:8px"><label>Levier 1: ' + champ('bxLev', 100, 90) + '</label><label>Capital ($) ' + champ('bxCap', 100, 100) + '</label><label>Risque par trade (%) ' + champ('bxRisk', 1, 70) + '</label></div>') +
     '<button id="bxGo" style="margin-top:8px;width:100%;padding:12px">▶ Lancer le backtest</button>' +
     '<div id="bxRes" class="petit" style="margin-top:10px"></div>';
@@ -3600,7 +3611,9 @@ window.addEventListener('resize', dessiner);
       const l = [...c.querySelectorAll('[data-s]:checked')].map(x => x.dataset.s);
       if(!l.length) throw new Error('Choisis au moins une stratégie');
       const pd = $('bxPD').checked && l.includes('FVG');
-      return { v:l, pd, txt:l.join(' + ') + (pd ? ' (FVG discount/premium)' : '') };
+      const meth = $('bxMeth').checked, mc = $('bxMC').checked, mr = $('bxMR').checked;
+      if(meth && !mc && !mr) throw new Error('Méthode : coche cassure et/ou retest');
+      return { v:l, pd, meth, mc, mr, txt:l.join(' + ') + (pd ? ' (FVG discount/premium)' : '') + (meth ? ' + méthode H4/H1/M5' : '') };
     },
     per(){
       const n = +$('bxN').value, u = $('bxU').value;
@@ -3624,6 +3637,21 @@ window.addEventListener('resize', dessiner);
       });
       if(!nfp && !liste.length) throw new Error('Active le NFP ou ajoute une news');
       return { v:{ a, b, nfp, liste }, txt:'±' + a + '/' + b + ' min, ' + (nfp ? 'NFP auto, ' : '') + liste.length + ' news ajoutée(s)' };
+    },
+    we(){
+      const sd = $('bxWs').checked, ferme = $('bxWf').checked, us = $('bxWu').checked, liste = [];
+      $('bxWl').value.split('\n').map(l => l.trim()).filter(Boolean).forEach(l => {
+        if(!/^\d{4}-\d{2}-\d{2}$/.test(l) || isNaN(Date.parse(l + 'T00:00:00Z'))) throw new Error('Date invalide : ' + l);
+        liste.push(l);
+      });
+      if(!sd && !ferme && !us && !liste.length) throw new Error('Coche au moins une exclusion');
+      const t = []; if(sd) t.push('week-end'); if(ferme) t.push('jours de fermeture'); if(us) t.push('fériés US'); if(liste.length) t.push(liste.length + ' date(s)');
+      return { v:{ sd, ferme, us, liste }, txt:t.join(', ') };
+    },
+    lim(){
+      const n = Math.floor(+$('bxLim').value);
+      if(!(n >= 1)) throw new Error('Mets un nombre entier d’au moins 1');
+      return { v:n, txt:n + ' trade(s)/jour' };
     },
     lev(){
       const lev = +$('bxLev').value, cap = +$('bxCap').value, risk = +$('bxRisk').value;
@@ -3768,56 +3796,151 @@ window.addEventListener('resize', dessiner);
           if(nw && nw.est(x.t + tfMs)){ nw.bloques++; continue; }
           const entree = achat ? x.c + sp : x.c, r = (entree - stop)*s;
           if(r <= 0 || (!achat && x.c + sp >= stop)) continue;
-          tr = { type:z.type, entree, dist:r, cible:entree + s*rr*r, debut:k };
+          tr = { type:z.type, entree, dist:r, cible:entree + s*rr*r, debut:k, tDebut:x.t + tfMs };
         } else {
           const ask = achat ? 0 : sp;
           const st = achat ? x.l <= stop : x.h + ask >= stop;
           const ci = achat ? x.h >= tr.cible : x.l + ask <= tr.cible;
-          if(st || ci){ out.push({ ...tr, fin:k, r:st ? -1 : rr }); return; }
+          if(st || ci){ out.push({ ...tr, fin:k, tFin:x.t + tfMs, r:st ? -1 : rr }); return; }
         }
       }
     });
     return out;
   }
 
-  function compte(trades, o, b, tfMs){
+  /* ===== Méthode H4 → H1 → M5 (le backtest travaille en M5 : H1 et H4 sont fabriquées en regroupant les M5) ===== */
+  const NM5 = 2, BUF = 0.1;
+  const miroir = a => a.map(x => ({ t:x.t, o:-x.o, h:-x.l, l:-x.h, c:-x.c }));
+  function agreger(m5, tfMin){
+    const P = tfMin*60000, out = []; let cur = null;
+    for(const x of m5){
+      const t0 = Math.floor(x.t/P)*P;
+      if(!cur || cur.t !== t0){ if(cur) out.push(cur); cur = { t:t0, o:x.o, h:x.h, l:x.l, c:x.c }; }
+      else { cur.h = Math.max(cur.h, x.h); cur.l = Math.min(cur.l, x.l); cur.c = x.c; }
+    }
+    if(cur) out.push(cur);
+    return out;
+  }
+  function simulerMethode(m5, strats, rr, sp, nw, pd, modes){
+    const out = [];
+    if(m5.length < 300) return out;
+    const H1 = agreger(m5, 60), H4 = agreger(m5, 240), trH4 = tendanceParBougie(H4);
+    const m5s = miroir(m5), H1s = miroir(H1), dernier = m5[m5.length-1].t + 300000;
+    const tr4 = new Array(m5.length); let q = -1;
+    for(let j = 0; j < m5.length; j++){
+      const f = m5[j].t + 300000;
+      while(q+1 < H4.length && H4[q+1].t + 14400000 <= f) q++;
+      tr4[j] = q >= 0 ? trH4[q] : 0;
+    }
+    const premier = t => { let a = 0, b = m5.length; while(a < b){ const m = (a+b) >> 1; if(m5[m].t >= t) b = m; else a = m+1; } return a; };
+    function entrer(z, s, k, eM, stopM, mode){
+      const achat = s > 0, bid = s*eM, stop = s*stopM, entree = achat ? bid + sp : bid, r = (entree - stop)*s;
+      if(r <= 0 || (!achat && bid + sp >= stop)) return;
+      if(nw && nw.est(m5[k].t + 300000)){ nw.bloques++; return; }
+      const cible = entree + s*rr*r, ask = achat ? 0 : sp;
+      for(let j = k+1; j < m5.length; j++){
+        const x = m5[j], st = achat ? x.l <= stop : x.h + ask >= stop, ci = achat ? x.h >= cible : x.l + ask <= cible;
+        if(st || ci){ out.push({ type:z.type + ' · ' + mode, entree, dist:r, cible, tDebut:m5[k].t + 300000, tFin:x.t + 300000, r:st ? -1 : rr }); return; }
+      }
+    }
+    zonesDe(H1, strats, pd).forEach(z => {
+      const s = z.sens > 0 ? 1 : -1, Hh = s > 0 ? H1 : H1s, M = s > 0 ? m5 : m5s;
+      const Zn = s > 0 ? { haut:z.haut, bas:z.bas } : { haut:-z.bas, bas:-z.haut };
+      let conf = -1, tInv = Infinity;
+      for(let k = z.i+2; k < Hh.length; k++){
+        const x = Hh[k], fin = x.t + 3600000;
+        if(fin > dernier) break;
+        if(x.c < Zn.bas){ tInv = fin; break; }
+        if(conf < 0 && x.l <= Zn.haut){
+          const p = Hh.slice(Math.max(0, k-3), k);
+          if(p.length && x.c > x.o && x.c > Math.max(...p.map(y => y.h))) conf = k;
+        }
+      }
+      if(conf < 0) return;
+      const debut = premier(Hh[conf].t + 3600000), hauts = [];
+      let creux = null, trig = null, ret = null, touchR = false;
+      for(let k = Math.max(0, debut-60); k < M.length; k++){
+        if(M[k].t + 300000 > tInv) break;
+        const i = k - NM5;
+        if(i >= NM5){
+          let h = true, l = true;
+          for(let j = 1; j <= NM5; j++){
+            if(!(M[i].h > M[i-j].h && M[i].h > M[i+j].h)) h = false;
+            if(!(M[i].l < M[i-j].l && M[i].l < M[i+j].l)) l = false;
+          }
+          if(h) hauts.push({ i, p:M[i].h });
+          if(l && !trig && i >= debut && M[i].l <= Zn.haut){
+            let T = null;
+            for(let u = hauts.length-1; u >= 0; u--) if(hauts[u].i < i){ T = hauts[u].p; break; }
+            creux = { i, p:M[i].l, T };
+          }
+        }
+        if(k < debut) continue;
+        const c = M[k];
+        if(!trig){
+          if(creux){
+            if(c.c < creux.p){ creux = null; continue; }
+            if(creux.T != null && c.c > creux.T){
+              trig = { k, T:creux.T, creux:creux.p, stop:creux.p - BUF*(creux.T - creux.p) };
+              ret = null; touchR = false;
+              if(modes.c && tr4[k] === s) entrer(z, s, k, c.c, trig.stop, 'cassure');
+            }
+          }
+        } else {
+          if(c.c < trig.creux){ trig = null; creux = null; ret = null; continue; }
+          if(!ret){
+            if(c.l <= trig.T) touchR = true;
+            if(touchR && c.c > c.o && c.c > trig.T){
+              ret = { k };
+              if(modes.r && tr4[k] === s) entrer(z, s, k, c.c, trig.stop, 'retest');
+            }
+          }
+        }
+      }
+    });
+    return out;
+  }
+
+  function compte(trades, o){
     let solde = o.cap, pic = o.cap, dd = 0, reduits = 0, refuses = 0, pris = 0, fermes = 0, bas = o.cap, basT = null, basN = 0, ruine = null;
     let ouverts = [];
+    const journal = [];
     const fermerAvant = k => {
-      ouverts.sort((x,y) => x.fin - y.fin);
-      while(ouverts.length && ouverts[0].fin <= k){
+      ouverts.sort((x,y) => x.tFin - y.tFin);
+      while(ouverts.length && ouverts[0].tFin <= k){
         const p = ouverts.shift();
         solde += p.gain; fermes++;
-        const quand = b[p.fin].t + tfMs;
+        const ent = { tDebut:p.tDebut, tFin:p.tFin, type:p.type, achat:p.achat, r:p.r, gain:p.gain, solde };
+        journal.push(ent);
+        const quand = p.tFin;
         if(solde < bas){ bas = solde; basT = quand; basN = fermes; }
         pic = Math.max(pic, solde);
         dd = Math.max(dd, (pic - solde)/pic*100);
         if(solde <= o.cap*0.01){
-          ruine = { t:quand, n:fermes, entree:b[p.debut].t, type:p.type, achat:p.achat, gain:p.gain };
-          solde = 0; ouverts = [];
+          ruine = { t:quand, n:fermes, entree:p.tDebut, type:p.type, achat:p.achat, gain:p.gain };
+          ent.ruine = true; solde = 0; ouverts = [];
           return;
         }
       }
     };
-    trades.slice().sort((x,y) => x.debut - y.debut).forEach(t => {
+    trades.slice().sort((x,y) => x.tDebut - y.tDebut).forEach(t => {
       if(ruine) return;
-      fermerAvant(t.debut);
+      fermerAvant(t.tDebut);
       if(ruine) return;
       const libre = solde - ouverts.reduce((a,p) => a + p.marge, 0);
       if(solde <= 0 || libre <= 0){ refuses++; return; }
       let taille = solde*o.risk/100/t.dist;
       const max = libre*o.lev/t.entree;
       if(taille > max){ taille = max; reduits++; }
-      ouverts.push({ fin:t.fin, debut:t.debut, type:t.type, achat:t.cible > t.entree, gain:taille*t.dist*t.r, marge:taille*t.entree/o.lev });
+      ouverts.push({ r:t.r, tFin:t.tFin, tDebut:t.tDebut, type:t.type, achat:t.cible > t.entree, gain:taille*t.dist*t.r, marge:taille*t.entree/o.lev });
       pris++;
     });
     if(!ruine) fermerAvant(Infinity);
-    return { solde, dd, reduits, refuses, pris, fermes, bas, basT, basN, ruine };
+    return { solde, dd, reduits, refuses, pris, fermes, bas, basT, basN, ruine, journal };
   }
 
   const dh = ms => new Date(ms).toLocaleString('fr-FR', { timeZone:'UTC', day:'2-digit', month:'2-digit', year:'numeric', hour:'2-digit', minute:'2-digit' }) + ' UTC';
-  function rapportCompte(k, o, b){
-    const t0 = b[0].t;
+  function rapportCompte(k, o, t0){
     const jours = ms => Math.floor((ms - t0)/86400000) + 1;
     if(k.ruine){
       const r = k.ruine;
@@ -3840,6 +3963,77 @@ window.addEventListener('resize', dessiner);
     return '<tr><td>' + nom + '</td><td>' + a.length + '</td><td>' + Math.round(100*g/a.length) + '%</td><td style="color:' + (tot >= 0 ? '#2ecc71' : '#ff5c5c') + '">' + (tot >= 0 ? '+' : '') + tot.toFixed(1) + 'R</td></tr>';
   };
 
+  /* Jours fériés */
+  const iso = ms => new Date(ms).toISOString().slice(0,10);
+  function paques(y){
+    const a = y%19, b = Math.floor(y/100), c = y%100, d = Math.floor(b/4), e = b%4, f = Math.floor((b+8)/25), g = Math.floor((b-f+1)/3),
+      h = (19*a + b - d - g + 15)%30, i = Math.floor(c/4), k = c%4, l = (32 + 2*e + 2*i - h - k)%7, m = Math.floor((a + 11*h + 22*l)/451),
+      mois = Math.floor((h + l - 7*m + 114)/31), jour = ((h + l - 7*m + 114)%31) + 1;
+    return Date.UTC(y, mois-1, jour);
+  }
+  function feriesUS(y){
+    const nth = (m, wd, n) => Date.UTC(y, m, 1 + (wd - new Date(Date.UTC(y, m, 1)).getUTCDay() + 7)%7 + (n-1)*7);
+    const dernierLundi = m => { const d = new Date(Date.UTC(y, m+1, 0)); return Date.UTC(y, m, d.getUTCDate() - (d.getUTCDay() + 6)%7); };
+    return [nth(0,1,3), nth(1,1,3), dernierLundi(4), Date.UTC(y,5,19), Date.UTC(y,6,4), nth(8,1,1), nth(10,4,4)].map(iso);
+  }
+  function joursExclus(W, t0, t1){
+    const set = new Set(W.liste);
+    for(let y = new Date(t0).getUTCFullYear(); y <= new Date(t1).getUTCFullYear(); y++){
+      if(W.ferme){ set.add(y + '-01-01'); set.add(y + '-12-25'); set.add(iso(paques(y) - 2*86400000)); }
+      if(W.us) feriesUS(y).forEach(d => set.add(d));
+    }
+    return set;
+  }
+
+  /* Blocage des entrées : news, week-end et jours fériés */
+  function creerBlocage(news, t0, t1){
+    const W = actif('we') ? valide.we.v : null;
+    if(!news && !W) return null;
+    const fn = news ? fenetreNews(news, t0, t1) : null, jf = W ? joursExclus(W, t0, t1) : null;
+    const o = { bloques:0, cn:0, cw:0, cf:0, est(t){
+      if(W){
+        const j = new Date(t).getUTCDay();
+        if(W.sd && (j === 6 || j === 0)){ o.cw++; return true; }
+        if(jf.has(iso(t))){ o.cf++; return true; }
+      }
+      if(fn && fn(t)){ o.cn++; return true; }
+      return false;
+    } };
+    return o;
+  }
+
+  /* ===== Journal du backtest : un jour = une ligne, on touche un jour pour voir ses trades ===== */
+  function journalHtml(J, cap){
+    if(!J.length) return '';
+    const hm = ms => new Date(ms).toLocaleString('fr-FR', { timeZone:'UTC', day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit' });
+    const jf = d => new Date(d + 'T00:00:00Z').toLocaleDateString('fr-FR', { timeZone:'UTC', weekday:'short', day:'2-digit', month:'2-digit', year:'numeric' });
+    const sg = v => (v >= 0 ? '+' : '') + v.toFixed(1);
+    const col = v => v >= 0 ? '#2ecc71' : '#ff5c5c';
+    const map = new Map();
+    J.forEach(e => { const d = new Date(e.tFin).toISOString().slice(0,10); if(!map.has(d)) map.set(d, []); map.get(d).push(e); });
+    let cum = 0;
+    const jours = [...map.entries()].map(([d, l]) => {
+      const rJ = l.reduce((a,e) => a + e.r, 0); cum += rJ;
+      return { d, l, rJ, cum };
+    }).reverse();
+    const corps = jours.map(j => {
+      const g = j.l.filter(e => e.r > 0).length;
+      let fin = '';
+      if(cap !== null){
+        const gain = j.l.reduce((a,e) => a + e.gain, 0), soldeFin = j.l[j.l.length-1].solde, debut = soldeFin - gain;
+        fin = ' · <b style="color:' + col(gain) + '">' + (gain >= 0 ? '+' : '') + gain.toFixed(2) + ' $ (' + (debut > 0 ? sg(gain/debut*100) : '-') + ' %)</b> · solde ' + soldeFin.toFixed(2) + ' $';
+      }
+      const lignes = j.l.map(e => '<div style="padding:4px 0;border-top:1px solid #1f2a44">' + (e.r > 0 ? '🟢' : '🔴') + ' <b>' + e.type + '</b> ' + (e.achat ? 'achat' : 'vente') +
+        '<br><span class="petit">ouvert ' + hm(e.tDebut) + ' → clôturé ' + hm(e.tFin) + ' UTC</span><br>Résultat : <b style="color:' + col(e.r) + '">' + sg(e.r) + 'R</b>' +
+        (cap !== null ? ' · <b style="color:' + col(e.gain) + '">' + (e.gain >= 0 ? '+' : '') + e.gain.toFixed(2) + ' $</b> · solde ' + e.solde.toFixed(2) + ' $' : '') +
+        (e.ruine ? '<br>💀 Capital épuisé sur ce trade' : '') + '</div>').join('');
+      return '<details style="border-top:1px solid #2c3a5e;padding:6px 0"><summary style="cursor:pointer"><b>' + jf(j.d) + '</b> · ' + j.l.length + ' trade(s) (' + g + ' gagnant(s), ' + (j.l.length - g) + ' perdant(s)) · <b style="color:' + col(j.rJ) + '">' + sg(j.rJ) + 'R</b> · cumul ' + sg(j.cum) + 'R' + fin + '</summary>' + lignes + '</details>';
+    }).join('');
+    return '<details style="margin-top:10px;padding:8px;border-radius:8px;background:#10192d"><summary style="cursor:pointer"><b>📖 Journal du backtest</b> <span class="petit">(' + J.length + ' trades clôturés, du plus récent au plus ancien)</span></summary>' +
+      '<div style="max-height:60vh;overflow:auto;margin-top:6px;font-size:13px">' + corps + '</div>' +
+      (cap === null ? '<div class="petit" style="margin-top:6px">Active l’effet de levier pour voir aussi les gains en $ et en % du compte.</div>' : '') + '</details>';
+  }
+
   $('bxGo').onclick = async () => {
     const res = $('bxRes');
     for(const k of Object.keys(lecteurs)){
@@ -3855,241 +4049,68 @@ window.addEventListener('resize', dessiner);
     $('bxGo').disabled = true;
     res.textContent = 'Calcul en cours...';
     try{
-      let b = await charger(sym, tf, per ? per.v : 0);
-      let avis = '';
-      if(!b.length) throw new Error('Aucune bougie reçue');
-      if(per){
-        const debut = b[b.length-1].t - per.v;
-        if(b[0].t > debut + tf*60000) avis = '<div style="color:#f5a623">⚠️ Historique plus court que la période : test fait sur ce qui est disponible.</div>';
-        b = b.filter(x => x.t >= debut);
-      }
-      if(b.length < 60){ res.textContent = 'Seulement ' + b.length + ' bougies. Allonge la période ou prends une unité plus petite.'; return; }
-      const nw = news ? { est:fenetreNews(news, b[0].t, b[b.length-1].t), bloques:0 } : null;
+      const methode = actif('strat') && valide.strat.meth;
+      const modes = methode ? { c:valide.strat.mc, r:valide.strat.mr } : null;
       const pd = actif('strat') && valide.strat.pd;
-      const r = simuler(b, strats, rr, sp, nw, tf*60000, pd);
-      let html = avis + '<div><b>' + sym + '</b> · ' + (tf >= 60 ? 'H' + tf/60 : 'M' + tf) + ' · ' + b.length + ' bougies (~' + Math.round((b[b.length-1].t - b[0].t)/86400000) + ' jours)</div>' +
+      let avis = '', r, t0, entete, libelles, nw = null;
+      if(methode){
+        const WARM = 4*86400000;   /* 4 jours de pré-chauffe pour la tendance H4 */
+        const m5 = await charger(sym, 5, per ? per.v + WARM : 0);
+        if(m5.length < 300){ res.textContent = 'Seulement ' + m5.length + ' bougies M5 : la méthode a besoin de plus d’historique.'; return; }
+        const fin = m5[m5.length-1].t + 300000;
+        t0 = Math.max(per ? fin - per.v : 0, m5[0].t + WARM);
+        if(per && m5[0].t + WARM > fin - per.v) avis = '<div style="color:#f5a623">⚠️ Historique plus court que la période : test fait sur ce qui est disponible.</div>';
+        nw = creerBlocage(news, m5[0].t, fin);
+        r = simulerMethode(m5, strats, rr, sp, nw, pd, modes).filter(x => x.tDebut >= t0);
+        libelles = []; strats.forEach(st => { if(modes.c) libelles.push(st + ' · cassure'); if(modes.r) libelles.push(st + ' · retest'); });
+        entete = '<div><b>' + sym + '</b> · méthode H4 → H1 → M5 · ' + m5.length + ' bougies M5 (~' + Math.round((fin - m5[0].t)/86400000) + ' jours dont 4 de pré-chauffe, non comptés)</div>';
+        var newsTxt = news ? valide.news.txt + ' · entrées bloquées : ' + nw.cn : 'non activées';
+      } else {
+        let b = await charger(sym, tf, per ? per.v : 0);
+        if(!b.length) throw new Error('Aucune bougie reçue');
+        if(per){
+          const debut = b[b.length-1].t - per.v;
+          if(b[0].t > debut + tf*60000) avis = '<div style="color:#f5a623">⚠️ Historique plus court que la période : test fait sur ce qui est disponible.</div>';
+          b = b.filter(x => x.t >= debut);
+        }
+        if(b.length < 60){ res.textContent = 'Seulement ' + b.length + ' bougies. Allonge la période ou prends une unité plus petite.'; return; }
+        nw = creerBlocage(news, b[0].t, b[b.length-1].t);
+        r = simuler(b, strats, rr, sp, nw, tf*60000, pd);
+        t0 = b[0].t; libelles = strats;
+        entete = '<div><b>' + sym + '</b> · ' + (tf >= 60 ? 'H' + tf/60 : 'M' + tf) + ' · ' + b.length + ' bougies (~' + Math.round((b[b.length-1].t - b[0].t)/86400000) + ' jours)</div>';
+        var newsTxt = news ? valide.news.txt + ' · entrées bloquées : ' + nw.cn : 'non activées';
+      }
+      let ignores = 0;
+      if(actif('lim')){
+        const N = valide.lim.v, pj = {}, gardes = [];
+        r.slice().sort((a,b) => a.tDebut - b.tDebut).forEach(x => {
+          const d = new Date(x.tDebut).toISOString().slice(0,10);
+          pj[d] = (pj[d] || 0) + 1;
+          if(pj[d] <= N) gardes.push(x); else ignores++;
+        });
+        r = gardes;
+      }
+      let html = avis + entete +
         '<div>Période : ' + (per ? per.txt : 'non activée (historique par défaut)') + ' · Filtre FVG discount/premium : ' + (pd ? 'oui' : 'non') + ' · Objectif : ' + rr + 'R · Spread : ' + (actif('sp') ? valide.sp.txt : 'non activé') + '</div>' +
         '<table style="width:100%;border-collapse:collapse;font-size:13px;margin-top:6px"><tr style="opacity:.6"><td></td><td>Trades</td><td>Réussite</td><td>Total</td></tr>' +
-        strats.map(s => ligne(s, r.filter(x => x.type === s))).join('') + ligne('TOUT', r) + '</table>';
-      html += '<div>News : ' + (nw ? valide.news.txt + ' · entrées bloquées : ' + nw.bloques : 'non activées') + '</div>';
+        libelles.map(s => ligne(s, r.filter(x => x.type === s))).join('') + ligne('TOUT', r) + '</table>';
+      html += '<div>News : ' + newsTxt + '</div>';
+      html += '<div>Week-end / jours fériés : ' + (actif('we') ? valide.we.txt + ' · entrées ignorées : week-end ' + nw.cw + ', jours fériés ' + nw.cf : 'non exclus') + '</div>';
+      html += '<div>Limite par jour : ' + (actif('lim') ? valide.lim.txt + ' · entrées ignorées : ' + ignores : 'non activée') + '</div>';
+      let jr = null, jcap = null;
       if(actif('lev')){
-        const o = valide.lev.v, k = compte(r, o, b, tf*60000), p = (k.solde/o.cap - 1)*100;
+        const o = valide.lev.v, k = compte(r, o), p = (k.solde/o.cap - 1)*100;
+        jr = k.journal; jcap = o.cap;
         html += '<div style="margin-top:8px;padding:8px;border-radius:8px;background:#10192d"><b>⚖️ Compte (levier 1:' + o.lev + ')</b><br>Départ : ' + o.cap.toFixed(2) + ' $<br>Fin : <b style="color:' + (p >= 0 ? '#2ecc71' : '#ff5c5c') + '">' + k.solde.toFixed(2) + ' $ (' + (p >= 0 ? '+' : '') + p.toFixed(1) + ' %)</b><br>Baisse max (trades clôturés) : -' + k.dd.toFixed(1) + ' %<br>Trades pris : ' + k.pris + '<br>Taille réduite par manque de marge : ' + k.reduits + '<br>Trades refusés (plus de marge) : ' + k.refuses + '</div>';
-        html += rapportCompte(k, o, b);
+        html += rapportCompte(k, o, t0);
       }
       if(r.length < 30) html += '<div style="margin-top:6px">⚠️ Moins de 30 trades : résultat peu fiable.</div>';
+      if(!jr) jr = r.slice().sort((a,b) => a.tFin - b.tFin).map(e => ({ tDebut:e.tDebut, tFin:e.tFin, type:e.type, achat:e.cible > e.entree, r:e.r, gain:0, solde:0 }));
+      html += journalHtml(jr, jcap);
       res.innerHTML = html;
     }catch(e){ res.textContent = 'Erreur : ' + e.message; }
     finally{ $('bxGo').disabled = false; }
   };
-})();
-/* ===== AJOUT : Méthode H4 → H1 → M5 sur les idées de l'analyse graphique ===== */
-(function(){
-  const CLE_CFG = 'smcMethode';
-  const NH4 = 3;      /* swings H4 : 3 bougies de chaque côté (comme ton filtre H4) */
-  const NM5 = 2;      /* petits sommets / creux M5 : 2 bougies de chaque côté */
-  const BUF = 0.1;    /* stop = sous le creux M5, avec une marge de 10 % de la distance creux → niveau cassé */
-  const MIN = 60000;
-  let cfg = { on:true, seul:false };
-  try{ Object.assign(cfg, JSON.parse(localStorage.getItem(CLE_CFG)) || {}); }catch(e){}
-  const sauver = () => { try{ localStorage.setItem(CLE_CFG, JSON.stringify(cfg)); }catch(e){} };
-
-  /* ---------- Réglages (dans la carte Stratégies SMC) ---------- */
-  const bloc = document.createElement('div');
-  bloc.style.cssText = 'margin-top:10px;padding-top:8px;border-top:1px solid #2c3a5e';
-  bloc.innerHTML = '<div class="petit" style="margin-bottom:4px"><b>Méthode H4 → H1 → M5</b></div>' +
-    '<label style="display:block;padding:5px 0"><input type="checkbox" id="mthOn"> Activer : état de chaque idée (H4, puis H1, puis M5)</label>' +
-    '<label style="display:block;padding:5px 0"><input type="checkbox" id="mthSeul"> N’afficher que les idées déclenchées (cassure ou retest)</label>';
-  const ancre = $('smcInfo');
-  if(ancre) ancre.parentNode.insertBefore(bloc, ancre);
-  else { const c = document.createElement('div'); c.className = 'carte'; c.innerHTML = '<h3>🧭 Méthode</h3>'; c.appendChild(bloc); $('idees').parentNode.insertAdjacentElement('beforebegin', c); }
-  $('mthOn').checked = !!cfg.on;
-  $('mthSeul').checked = !!cfg.seul;
-  $('mthOn').onchange = () => { cfg.on = $('mthOn').checked; sauver(); afficherIdees(); };
-  $('mthSeul').onchange = () => { cfg.seul = $('mthSeul').checked; sauver(); afficherIdees(); };
-
-  /* ---------- Calculs ---------- */
-  const miroir = b => b.map(x => ({ t:x.t, o:-x.o, h:-x.l, l:-x.h, c:-x.c }));
-  const fermee = (x, tf, now) => x.t + tf*MIN <= now;
-
-  function tendanceH4(b){
-    const N = NH4, sw = [];
-    for(let i=N;i<b.length-N;i++){
-      let h = true, l = true;
-      for(let j=1;j<=N;j++){
-        if(!(b[i].h > b[i-j].h && b[i].h > b[i+j].h)) h = false;
-        if(!(b[i].l < b[i-j].l && b[i].l < b[i+j].l)) l = false;
-      }
-      if(h) sw.push({ i, p:b[i].h, type:'H' });
-      if(l) sw.push({ i, p:b[i].l, type:'L' });
-    }
-    let tr = 0, hi = null, lo = null, pi = 0;
-    for(let k=0;k<b.length;k++){
-      while(pi < sw.length && sw[pi].i + N <= k){
-        const s = sw[pi++];
-        if(s.type === 'H') hi = { p:s.p, c:false }; else lo = { p:s.p, c:false };
-      }
-      const c = b[k].c;
-      if(hi && !hi.c && c > hi.p){ hi.c = true; tr = 1; }
-      else if(lo && !lo.c && c < lo.p){ lo.c = true; tr = -1; }
-    }
-    return tr;
-  }
-
-  /* Les ventes sont calculées en inversant les prix : on n'écrit la logique qu'une fois (côté achat). */
-  function evaluer(z, h4, h1, m5, now){
-    const s = z.sens > 0 ? 1 : -1, ok = s > 0 ? (a => a) : miroir;
-    const Z = s > 0 ? { haut:z.haut, bas:z.bas } : { haut:-z.bas, bas:-z.haut };
-    const px = p => fmt(s*p);
-    const R = { code:'', lignes:[], declenche:false };
-    const sensTxt = s > 0 ? 'haussière' : 'baissière';
-    const au = s > 0 ? 'au-dessus de' : 'en dessous de', sous = s > 0 ? 'sous' : 'au-dessus de';
-
-    /* 1. H4 : tendance (bougies clôturées) */
-    const tr = tendanceH4(h4.filter(x => fermee(x, 240, now)));
-    if(tr !== s){
-      R.code = 'h4';
-      R.lignes.push('⛔ H4 : ' + (tr === 0 ? 'tendance indécise' : 'tendance ' + (tr > 0 ? 'haussière' : 'baissière')) + ', pas dans le sens de l’idée (' + sensTxt + ')');
-      return R;
-    }
-    R.lignes.push('✅ H4 : tendance ' + sensTxt);
-
-    /* 2. H1 : touche de la zone puis bougie de réaction clôturée */
-    const H = ok(h1), i0 = H.findIndex(x => x.t >= z.t);
-    if(i0 < 0){ R.code = 'h1'; R.lignes.push('⚠️ H1 : zone hors de l’historique chargé'); return R; }
-    let touche = -1, conf = -1, prov = -1;
-    for(let k=i0+2;k<H.length;k++){
-      const x = H[k], clos = fermee(x, 60, now);
-      if(clos && x.c < Z.bas){
-        R.code = 'annule';
-        R.lignes.push('❌ Annulé : une bougie H1 a clôturé hors de la zone (' + hh(x.t) + ')');
-        return R;
-      }
-      if(touche < 0 && x.l <= Z.haut && x.h >= Z.bas) touche = k;
-      if(conf < 0 && x.l <= Z.haut){
-        const prec = H.slice(Math.max(0, k-3), k);
-        if(prec.length && x.c > x.o && x.c > Math.max(...prec.map(p => p.h))){
-          if(clos) conf = k; else if(prov < 0) prov = k;
-        }
-      }
-    }
-    if(conf < 0){
-      R.code = 'h1';
-      if(prov >= 0) R.lignes.push('🟡 H1 provisoire : la bougie en cours réagit dans la zone. À confirmer à sa clôture.');
-      else if(touche >= 0) R.lignes.push('⏳ H1 : zone touchée, en attente d’une bougie H1 de réaction clôturée');
-      else R.lignes.push('⏳ H1 : le prix n’a pas encore touché la zone');
-      return R;
-    }
-    const tc = H[conf].t + 60*MIN;
-    R.lignes.push('✅ H1 : réaction confirmée (bougie clôturée ' + hh(H[conf].t) + ')');
-
-    /* 3. M5 : creux dans la zone, puis cassure du dernier petit sommet */
-    const M = ok(m5.filter(x => fermee(x, 5, now)));
-    const debut = M.findIndex(x => x.t >= tc);
-    if(debut < 0){ R.code = 'm5'; R.lignes.push('⏳ M5 : en attente des premières bougies après la confirmation H1'); return R; }
-    const limite = M[0].t > tc ? ' <span class="petit">(historique M5 limité : analyse depuis ' + hh(M[0].t) + ')</span>' : '';
-    const N = NM5, hauts = [];
-    let creux = null, trig = null, ret = null, touchR = false, casses = 0;
-    for(let k=Math.max(0, debut-60);k<M.length;k++){
-      const i = k - N;
-      if(i >= N){
-        let h = true, l = true;
-        for(let j=1;j<=N;j++){
-          if(!(M[i].h > M[i-j].h && M[i].h > M[i+j].h)) h = false;
-          if(!(M[i].l < M[i-j].l && M[i].l < M[i+j].l)) l = false;
-        }        if(h) hauts.push({ i, p:M[i].h });
-        if(l && !trig && i >= debut && M[i].l <= Z.haut){
-          let T = null;
-          for(let q=hauts.length-1;q>=0;q--) if(hauts[q].i < i){ T = hauts[q].p; break; }
-          creux = { i, p:M[i].l, T };
-        }
-      }
-      if(k < debut) continue;
-      const c = M[k];
-      if(!trig){
-        if(creux){
-          if(c.c < creux.p){ creux = null; casses++; continue; }
-          if(creux.T != null && c.c > creux.T){
-            trig = { k, e:c.c, T:creux.T, creux:creux.p, stop:creux.p - BUF*(creux.T - creux.p) };
-            ret = null; touchR = false;
-          }
-        }
-      } else {
-        if(c.c < trig.creux){ trig = null; creux = null; ret = null; casses++; continue; }
-        if(!ret){
-          if(c.l <= trig.T) touchR = true;
-          if(touchR && c.c > c.o && c.c > trig.T) ret = { k, e:c.c };
-        }
-      }
-    }
-    if(casses) R.lignes.push('ℹ️ Scénarios M5 annulés ou stoppés avant : ' + casses);
-    const niv = (e, st) => { const r = e - st; return 'Entrée <b>' + px(e) + '</b> · Stop <b>' + px(st) + '</b> · 1R ' + px(e+r) + ' · 2R ' + px(e+2*r) + ' · 3R ' + px(e+3*r); };
-    if(!trig){
-      R.code = 'm5';
-      if(creux) R.lignes.push('👀 M5 : ' + (s > 0 ? 'creux' : 'sommet') + ' formé à ' + px(creux.p) + ' dans la zone. ' + (creux.T != null ? 'En attente d’une clôture M5 ' + au + ' ' + px(creux.T) : 'Pas de petit sommet à casser pour le moment') + limite);
-      else R.lignes.push('⏳ M5 : en attente d’un ' + (s > 0 ? 'creux' : 'sommet') + ' dans la zone' + limite);
-      return R;
-    }
-    R.code = 'declenche'; R.declenche = true;
-    const stopC = M.slice(trig.k+1).some(x => x.l <= trig.stop);
-    R.lignes.push('🟢 <b>ENTRÉE CASSURE</b> : clôture M5 ' + au + ' ' + px(trig.T) + ' (' + hh(M[trig.k].t) + ')' + limite + '<br>' + niv(trig.e, trig.stop) + (stopC ? '<br>🛑 Le stop de cette entrée a déjà été touché' : ''));
-    if(ret){
-      const stopR = M.slice(ret.k+1).some(x => x.l <= trig.stop);
-      R.lignes.push('🟣 <b>ENTRÉE RETEST</b> : retour sur ' + px(trig.T) + ' puis réaction ' + sensTxt + ' (' + hh(M[ret.k].t) + ')<br>' + niv(ret.e, trig.stop) + (stopR ? '<br>🛑 Le stop de cette entrée a déjà été touché' : ''));
-    } else {
-      R.lignes.push('⏳ <b>ENTRÉE RETEST</b> : en attente d’un retour sur ' + px(trig.T) + ' puis d’une bougie M5 de réaction (annulé si clôture ' + sous + ' ' + px(trig.creux) + ')');
-    }
-    return R;
-  }
-
-  /* ---------- Chargement et affichage ---------- */
-  const cache = {};
-  let occupe = false, dernier = 0, erreur = '', symCache = '';
-  const cleZ = z => [etat.symbole, z.type, z.sens, z.t, z.haut, z.bas].join('|');
-
-  async function lancer(){
-    if(!cfg.on || occupe || jour.decal !== 0 || !etat.idees.length) return;
-    if(Date.now() - dernier < 20000) return;
-    occupe = true; dernier = Date.now();
-    const sym = etat.symbole, idees = etat.idees.slice();
-    try{
-      const h4 = await chargerBougies(sym, 240);
-      const h1 = await chargerBougies(sym, 60);
-      const m5 = await chargerBougies(sym, 5);
-      if(sym !== etat.symbole) return;
-      const now = Date.now();
-      idees.forEach(z => { cache[cleZ(z)] = evaluer(z, h4, h1, m5, now); });
-      erreur = '';
-    }catch(e){ erreur = e.message || 'erreur'; }
-    finally{ occupe = false; }
-    badges();
-  }
-
-  function badges(){
-    const el = $('idees'); if(!el) return;
-    el.querySelectorAll('.idee').forEach((c, i) => {
-      const vieux = c.querySelector('[data-mth]'); if(vieux) vieux.remove();
-      if(c.dataset.mthCache){ c.style.display = ''; delete c.dataset.mthCache; }
-      const z = etat.idees[i];
-      if(!cfg.on || !z || jour.decal !== 0) return;
-      const r = cache[cleZ(z)];
-      let lignes;
-      if(r) lignes = r.lignes;
-      else lignes = [erreur ? '⚠️ Données indisponibles : ' + erreur : '⏳ Analyse H4 → H1 → M5 en cours...'];
-      const d = document.createElement('div');
-      d.setAttribute('data-mth', '1');
-      d.style.cssText = 'margin-top:8px;padding:8px;border-radius:8px;background:#10192d;font-size:12px;text-align:left';
-      d.innerHTML = '<b>🧭 Méthode H4 → H1 → M5</b>' + lignes.map(l => '<div style="margin-top:4px">' + l + '</div>').join('');
-      c.appendChild(d);
-      if(cfg.seul && !(r && r.declenche)){ c.style.display = 'none'; c.dataset.mthCache = '1'; }
-    });
-  }
-
-  const avant = afficherIdees;
-  afficherIdees = function(){ avant(); badges(); lancer(); };
-  setInterval(() => { if(cfg.on) lancer(); }, 30000);
-  $('symbole').addEventListener('change', () => { dernier = 0; });
-  setTimeout(() => { afficherIdees(); }, 1500);
 })();
 
 </script>
