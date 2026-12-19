@@ -3220,7 +3220,7 @@ window.addEventListener('resize', dessiner);
   };
 
   /* ---------- 7. Vue multi-unités ---------- */
-  const cMulti = carte('🧭 Multi-unités', '<button id="muGo" style="' + BTN + '">Analyser H4 / H1 / M15</button><div id="muRes" class="petit"></div>');
+  const cMulti = carte('🧭 Multi-unités', '<button id="muGo" style="' + BTN + '">Analyser H4 / H1 / M15 / M5</button><div id="muRes" class="petit"></div>');
   placer(cMulti);
   function tendance(b){
     const N = 3, sw = [];
@@ -3248,7 +3248,7 @@ window.addEventListener('resize', dessiner);
   $('muGo').onclick = async () => {
     const sym = etat.symbole, out = [], sens = [];
     $('muRes').textContent = 'Chargement...';
-    for(const [nom, tf] of [['H4',240], ['H1',60], ['M15',15]]){
+    for(const [nom, tf] of [['H4',240], ['H1',60], ['M15',15], ['M5',5]]){
       try{
         const r = tendance(await chargerBougies(sym, tf));
         sens.push(r.trend);
@@ -3256,7 +3256,7 @@ window.addEventListener('resize', dessiner);
       }catch(e){ sens.push(0); out.push('<div>' + nom + ' : indisponible</div>'); }
     }
     const aligne = sens.every(s => s !== 0 && s === sens[0]);
-    out.push('<div style="margin-top:6px;font-weight:700;color:' + (aligne ? '#2ecc71' : '#f5a623') + '">' + (aligne ? '✅ Les 3 unités sont alignées' : '⚠️ Pas alignées : prudence') + '</div>');
+    out.push('<div style="margin-top:6px;font-weight:700;color:' + (aligne ? '#2ecc71' : '#f5a623') + '">' + (aligne ? '✅ Les 4 unités sont alignées' : '⚠️ Pas alignées : prudence') + '</div>');
     $('muRes').innerHTML = '<div>' + sym + '</div>' + out.join('');
   };
 
@@ -3882,6 +3882,214 @@ window.addEventListener('resize', dessiner);
     }catch(e){ res.textContent = 'Erreur : ' + e.message; }
     finally{ $('bxGo').disabled = false; }
   };
+})();
+/* ===== AJOUT : Méthode H4 → H1 → M5 sur les idées de l'analyse graphique ===== */
+(function(){
+  const CLE_CFG = 'smcMethode';
+  const NH4 = 3;      /* swings H4 : 3 bougies de chaque côté (comme ton filtre H4) */
+  const NM5 = 2;      /* petits sommets / creux M5 : 2 bougies de chaque côté */
+  const BUF = 0.1;    /* stop = sous le creux M5, avec une marge de 10 % de la distance creux → niveau cassé */
+  const MIN = 60000;
+  let cfg = { on:true, seul:false };
+  try{ Object.assign(cfg, JSON.parse(localStorage.getItem(CLE_CFG)) || {}); }catch(e){}
+  const sauver = () => { try{ localStorage.setItem(CLE_CFG, JSON.stringify(cfg)); }catch(e){} };
+
+  /* ---------- Réglages (dans la carte Stratégies SMC) ---------- */
+  const bloc = document.createElement('div');
+  bloc.style.cssText = 'margin-top:10px;padding-top:8px;border-top:1px solid #2c3a5e';
+  bloc.innerHTML = '<div class="petit" style="margin-bottom:4px"><b>Méthode H4 → H1 → M5</b></div>' +
+    '<label style="display:block;padding:5px 0"><input type="checkbox" id="mthOn"> Activer : état de chaque idée (H4, puis H1, puis M5)</label>' +
+    '<label style="display:block;padding:5px 0"><input type="checkbox" id="mthSeul"> N’afficher que les idées déclenchées (cassure ou retest)</label>';
+  const ancre = $('smcInfo');
+  if(ancre) ancre.parentNode.insertBefore(bloc, ancre);
+  else { const c = document.createElement('div'); c.className = 'carte'; c.innerHTML = '<h3>🧭 Méthode</h3>'; c.appendChild(bloc); $('idees').parentNode.insertAdjacentElement('beforebegin', c); }
+  $('mthOn').checked = !!cfg.on;
+  $('mthSeul').checked = !!cfg.seul;
+  $('mthOn').onchange = () => { cfg.on = $('mthOn').checked; sauver(); afficherIdees(); };
+  $('mthSeul').onchange = () => { cfg.seul = $('mthSeul').checked; sauver(); afficherIdees(); };
+
+  /* ---------- Calculs ---------- */
+  const miroir = b => b.map(x => ({ t:x.t, o:-x.o, h:-x.l, l:-x.h, c:-x.c }));
+  const fermee = (x, tf, now) => x.t + tf*MIN <= now;
+
+  function tendanceH4(b){
+    const N = NH4, sw = [];
+    for(let i=N;i<b.length-N;i++){
+      let h = true, l = true;
+      for(let j=1;j<=N;j++){
+        if(!(b[i].h > b[i-j].h && b[i].h > b[i+j].h)) h = false;
+        if(!(b[i].l < b[i-j].l && b[i].l < b[i+j].l)) l = false;
+      }
+      if(h) sw.push({ i, p:b[i].h, type:'H' });
+      if(l) sw.push({ i, p:b[i].l, type:'L' });
+    }
+    let tr = 0, hi = null, lo = null, pi = 0;
+    for(let k=0;k<b.length;k++){
+      while(pi < sw.length && sw[pi].i + N <= k){
+        const s = sw[pi++];
+        if(s.type === 'H') hi = { p:s.p, c:false }; else lo = { p:s.p, c:false };
+      }
+      const c = b[k].c;
+      if(hi && !hi.c && c > hi.p){ hi.c = true; tr = 1; }
+      else if(lo && !lo.c && c < lo.p){ lo.c = true; tr = -1; }
+    }
+    return tr;
+  }
+
+  /* Les ventes sont calculées en inversant les prix : on n'écrit la logique qu'une fois (côté achat). */
+  function evaluer(z, h4, h1, m5, now){
+    const s = z.sens > 0 ? 1 : -1, ok = s > 0 ? (a => a) : miroir;
+    const Z = s > 0 ? { haut:z.haut, bas:z.bas } : { haut:-z.bas, bas:-z.haut };
+    const px = p => fmt(s*p);
+    const R = { code:'', lignes:[], declenche:false };
+    const sensTxt = s > 0 ? 'haussière' : 'baissière';
+    const au = s > 0 ? 'au-dessus de' : 'en dessous de', sous = s > 0 ? 'sous' : 'au-dessus de';
+
+    /* 1. H4 : tendance (bougies clôturées) */
+    const tr = tendanceH4(h4.filter(x => fermee(x, 240, now)));
+    if(tr !== s){
+      R.code = 'h4';
+      R.lignes.push('⛔ H4 : ' + (tr === 0 ? 'tendance indécise' : 'tendance ' + (tr > 0 ? 'haussière' : 'baissière')) + ', pas dans le sens de l’idée (' + sensTxt + ')');
+      return R;
+    }
+    R.lignes.push('✅ H4 : tendance ' + sensTxt);
+
+    /* 2. H1 : touche de la zone puis bougie de réaction clôturée */
+    const H = ok(h1), i0 = H.findIndex(x => x.t >= z.t);
+    if(i0 < 0){ R.code = 'h1'; R.lignes.push('⚠️ H1 : zone hors de l’historique chargé'); return R; }
+    let touche = -1, conf = -1, prov = -1;
+    for(let k=i0+2;k<H.length;k++){
+      const x = H[k], clos = fermee(x, 60, now);
+      if(clos && x.c < Z.bas){
+        R.code = 'annule';
+        R.lignes.push('❌ Annulé : une bougie H1 a clôturé hors de la zone (' + hh(x.t) + ')');
+        return R;
+      }
+      if(touche < 0 && x.l <= Z.haut && x.h >= Z.bas) touche = k;
+      if(conf < 0 && x.l <= Z.haut){
+        const prec = H.slice(Math.max(0, k-3), k);
+        if(prec.length && x.c > x.o && x.c > Math.max(...prec.map(p => p.h))){
+          if(clos) conf = k; else if(prov < 0) prov = k;
+        }
+      }
+    }
+    if(conf < 0){
+      R.code = 'h1';
+      if(prov >= 0) R.lignes.push('🟡 H1 provisoire : la bougie en cours réagit dans la zone. À confirmer à sa clôture.');
+      else if(touche >= 0) R.lignes.push('⏳ H1 : zone touchée, en attente d’une bougie H1 de réaction clôturée');
+      else R.lignes.push('⏳ H1 : le prix n’a pas encore touché la zone');
+      return R;
+    }
+    const tc = H[conf].t + 60*MIN;
+    R.lignes.push('✅ H1 : réaction confirmée (bougie clôturée ' + hh(H[conf].t) + ')');
+
+    /* 3. M5 : creux dans la zone, puis cassure du dernier petit sommet */
+    const M = ok(m5.filter(x => fermee(x, 5, now)));
+    const debut = M.findIndex(x => x.t >= tc);
+    if(debut < 0){ R.code = 'm5'; R.lignes.push('⏳ M5 : en attente des premières bougies après la confirmation H1'); return R; }
+    const limite = M[0].t > tc ? ' <span class="petit">(historique M5 limité : analyse depuis ' + hh(M[0].t) + ')</span>' : '';
+    const N = NM5, hauts = [];
+    let creux = null, trig = null, ret = null, touchR = false, casses = 0;
+    for(let k=Math.max(0, debut-60);k<M.length;k++){
+      const i = k - N;
+      if(i >= N){
+        let h = true, l = true;
+        for(let j=1;j<=N;j++){
+          if(!(M[i].h > M[i-j].h && M[i].h > M[i+j].h)) h = false;
+          if(!(M[i].l < M[i-j].l && M[i].l < M[i+j].l)) l = false;
+        }        if(h) hauts.push({ i, p:M[i].h });
+        if(l && !trig && i >= debut && M[i].l <= Z.haut){
+          let T = null;
+          for(let q=hauts.length-1;q>=0;q--) if(hauts[q].i < i){ T = hauts[q].p; break; }
+          creux = { i, p:M[i].l, T };
+        }
+      }
+      if(k < debut) continue;
+      const c = M[k];
+      if(!trig){
+        if(creux){
+          if(c.c < creux.p){ creux = null; casses++; continue; }
+          if(creux.T != null && c.c > creux.T){
+            trig = { k, e:c.c, T:creux.T, creux:creux.p, stop:creux.p - BUF*(creux.T - creux.p) };
+            ret = null; touchR = false;
+          }
+        }
+      } else {
+        if(c.c < trig.creux){ trig = null; creux = null; ret = null; casses++; continue; }
+        if(!ret){
+          if(c.l <= trig.T) touchR = true;
+          if(touchR && c.c > c.o && c.c > trig.T) ret = { k, e:c.c };
+        }
+      }
+    }
+    if(casses) R.lignes.push('ℹ️ Scénarios M5 annulés ou stoppés avant : ' + casses);
+    const niv = (e, st) => { const r = e - st; return 'Entrée <b>' + px(e) + '</b> · Stop <b>' + px(st) + '</b> · 1R ' + px(e+r) + ' · 2R ' + px(e+2*r) + ' · 3R ' + px(e+3*r); };
+    if(!trig){
+      R.code = 'm5';
+      if(creux) R.lignes.push('👀 M5 : ' + (s > 0 ? 'creux' : 'sommet') + ' formé à ' + px(creux.p) + ' dans la zone. ' + (creux.T != null ? 'En attente d’une clôture M5 ' + au + ' ' + px(creux.T) : 'Pas de petit sommet à casser pour le moment') + limite);
+      else R.lignes.push('⏳ M5 : en attente d’un ' + (s > 0 ? 'creux' : 'sommet') + ' dans la zone' + limite);
+      return R;
+    }
+    R.code = 'declenche'; R.declenche = true;
+    const stopC = M.slice(trig.k+1).some(x => x.l <= trig.stop);
+    R.lignes.push('🟢 <b>ENTRÉE CASSURE</b> : clôture M5 ' + au + ' ' + px(trig.T) + ' (' + hh(M[trig.k].t) + ')' + limite + '<br>' + niv(trig.e, trig.stop) + (stopC ? '<br>🛑 Le stop de cette entrée a déjà été touché' : ''));
+    if(ret){
+      const stopR = M.slice(ret.k+1).some(x => x.l <= trig.stop);
+      R.lignes.push('🟣 <b>ENTRÉE RETEST</b> : retour sur ' + px(trig.T) + ' puis réaction ' + sensTxt + ' (' + hh(M[ret.k].t) + ')<br>' + niv(ret.e, trig.stop) + (stopR ? '<br>🛑 Le stop de cette entrée a déjà été touché' : ''));
+    } else {
+      R.lignes.push('⏳ <b>ENTRÉE RETEST</b> : en attente d’un retour sur ' + px(trig.T) + ' puis d’une bougie M5 de réaction (annulé si clôture ' + sous + ' ' + px(trig.creux) + ')');
+    }
+    return R;
+  }
+
+  /* ---------- Chargement et affichage ---------- */
+  const cache = {};
+  let occupe = false, dernier = 0, erreur = '', symCache = '';
+  const cleZ = z => [etat.symbole, z.type, z.sens, z.t, z.haut, z.bas].join('|');
+
+  async function lancer(){
+    if(!cfg.on || occupe || jour.decal !== 0 || !etat.idees.length) return;
+    if(Date.now() - dernier < 20000) return;
+    occupe = true; dernier = Date.now();
+    const sym = etat.symbole, idees = etat.idees.slice();
+    try{
+      const h4 = await chargerBougies(sym, 240);
+      const h1 = await chargerBougies(sym, 60);
+      const m5 = await chargerBougies(sym, 5);
+      if(sym !== etat.symbole) return;
+      const now = Date.now();
+      idees.forEach(z => { cache[cleZ(z)] = evaluer(z, h4, h1, m5, now); });
+      erreur = '';
+    }catch(e){ erreur = e.message || 'erreur'; }
+    finally{ occupe = false; }
+    badges();
+  }
+
+  function badges(){
+    const el = $('idees'); if(!el) return;
+    el.querySelectorAll('.idee').forEach((c, i) => {
+      const vieux = c.querySelector('[data-mth]'); if(vieux) vieux.remove();
+      if(c.dataset.mthCache){ c.style.display = ''; delete c.dataset.mthCache; }
+      const z = etat.idees[i];
+      if(!cfg.on || !z || jour.decal !== 0) return;
+      const r = cache[cleZ(z)];
+      let lignes;
+      if(r) lignes = r.lignes;
+      else lignes = [erreur ? '⚠️ Données indisponibles : ' + erreur : '⏳ Analyse H4 → H1 → M5 en cours...'];
+      const d = document.createElement('div');
+      d.setAttribute('data-mth', '1');
+      d.style.cssText = 'margin-top:8px;padding:8px;border-radius:8px;background:#10192d;font-size:12px;text-align:left';
+      d.innerHTML = '<b>🧭 Méthode H4 → H1 → M5</b>' + lignes.map(l => '<div style="margin-top:4px">' + l + '</div>').join('');
+      c.appendChild(d);
+      if(cfg.seul && !(r && r.declenche)){ c.style.display = 'none'; c.dataset.mthCache = '1'; }
+    });
+  }
+
+  const avant = afficherIdees;
+  afficherIdees = function(){ avant(); badges(); lancer(); };
+  setInterval(() => { if(cfg.on) lancer(); }, 30000);
+  $('symbole').addEventListener('change', () => { dernier = 0; });
+  setTimeout(() => { afficherIdees(); }, 1500);
 })();
 
 </script>
