@@ -4150,6 +4150,44 @@ window.addEventListener('resize', dessiner);
     dessiner();
   }, { passive:false });
 })();
+  /* ===== Souris sur le graphique : déplacer, dessiner, molette ===== */
+(function(){
+  if(typeof Touch === 'undefined' || typeof TouchEvent === 'undefined') return;
+  let actif = false, dernierTactile = 0;
+  cv.style.cursor = 'grab';
+
+  /* Ignore les faux clics que le téléphone envoie après un vrai toucher */
+  window.addEventListener('touchstart', e => { if(e.isTrusted) dernierTactile = Date.now(); }, { capture:true, passive:true });
+  const tactileRecent = () => Date.now() - dernierTactile < 1000;
+
+  const envoyer = (type, e) => {
+    const t = new Touch({ identifier:99, target:cv, clientX:e.clientX, clientY:e.clientY, pageX:e.pageX, pageY:e.pageY, screenX:e.screenX, screenY:e.screenY });
+    const fin = type === 'touchend';
+    cv.dispatchEvent(new TouchEvent(type, { touches:fin ? [] : [t], targetTouches:fin ? [] : [t], changedTouches:[t], bubbles:true, cancelable:true }));
+  };
+
+  cv.addEventListener('mousedown', e => {
+    if(e.button !== 0 || tactileRecent()) return;
+    actif = true; cv.style.cursor = 'grabbing';
+    envoyer('touchstart', e);
+    e.preventDefault();
+  });
+  window.addEventListener('mousemove', e => { if(actif) envoyer('touchmove', e); });
+  window.addEventListener('mouseup', e => {
+    if(!actif) return;
+    actif = false; cv.style.cursor = 'grab';
+    envoyer('touchend', e);
+  });
+
+  /* Molette : zoom dans le temps ; avec Maj : zoom sur les prix */
+  cv.addEventListener('wheel', e => {
+    e.preventDefault();
+    const d = e.deltaY || e.deltaX;
+    if(e.shiftKey) vue.vz = Math.min(8, Math.max(0.3, vue.vz*Math.exp(-d/500)));
+    else vue.nb = Math.round(Math.min(300, Math.max(15, vue.nb*Math.exp(d/500))));
+    dessiner();
+  }, { passive:false });
+})();
 </script>
 </body>
 </html>
