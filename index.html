@@ -4260,6 +4260,65 @@ window.addEventListener('resize', dessiner);
   $('zoneprix').addEventListener('dblclick', () => { vue.vz = 1; vue.vo = 0; dessiner(); });
   $('zonedate').addEventListener('dblclick', () => { vue.nb = 80; vue.decal = -20; dessiner(); });
 })();
+  /* ===== Connexion sécurisée par le Worker ===== */
+(function(){
+  const W = 'https://tiny-shadow-0aee.tadidafoutsiwaarnaud.workers.dev';
+  const CLE = 'acces_jeton';
+  const lire = () => { try{ return localStorage.getItem(CLE) || ''; }catch(e){ return ''; } };
+  const garder = v => { try{ v ? localStorage.setItem(CLE, v) : localStorage.removeItem(CLE); }catch(e){} };
+  const valide = () => { const j = lire(); return !!j && +j.split('.')[0] > Date.now()/1000; };
+  let demarre = $('porte').style.display === 'none';
+
+  const ouvrirPorte = () => {
+    $('pm1').value = ''; $('pe').textContent = '';
+    $('porte').style.display = 'flex';
+  };
+
+  /* Ajoute le jeton à chaque demande de prix */
+  const f0 = window.fetch;
+  window.fetch = async function(u, o){
+    if(String(u).startsWith(W + '/time_series')){
+      o = Object.assign({}, o, { headers: Object.assign({}, o && o.headers, { Authorization: 'Bearer ' + lire() }) });
+      const r = await f0.call(window, u, o);
+      if(r.status === 401){ garder(''); ouvrirPorte(); }
+      return r;
+    }
+    return f0.apply(window, arguments);
+  };
+
+  /* Bouton de connexion : vérifié par le Worker */
+  $('pb1').onclick = async () => {
+    const mdp = $('pm1').value;
+    if(!mdp) return;
+    $('pb1').disabled = true; $('pe').textContent = '...';
+    try{
+      const r = await f0.call(window, W + '/login', { method:'POST', body: JSON.stringify({ mdp }) });
+      const j = await r.json();
+      if(j.jeton){
+        garder(j.jeton);
+        $('pm1').value = ''; $('pe').textContent = '';
+        $('porte').style.display = 'none';
+        if(!demarre){ demarre = true; setInterval(actualiser, 60000); }
+        actualiser();
+      } else $('pe').textContent = t('bad');
+    }catch(e){ $('pe').textContent = 'Connexion impossible'; }
+    $('pb1').disabled = false;
+  };
+  $('pm1').onkeydown = e => { if(e.key === 'Enter') $('pb1').click(); };
+
+  /* L'ancien "mot de passe oublié" ne sert plus */
+  $('oubli').style.display = 'none';
+
+  /* Déconnexion : efface aussi le jeton */
+  $('sortir').onclick = () => demander(t('qdec'), () => {
+    garder('');
+    try{ localStorage.removeItem('smcOk'); }catch(e){}
+    location.reload();
+  });
+
+  /* Au démarrage : pas de jeton valide = écran de connexion */
+  if(!valide()) ouvrirPorte();
+})();
 </script>
 </body>
 </html>
