@@ -3508,7 +3508,7 @@ window.addEventListener('resize', dessiner);
     try{ avant(); }finally{ etat.bougies = vrai; }
   };
   setInterval(maj, 20000);
-  setTimeout(maj, 2000);
+  setTimeout(maj, 25000);
   $('symbole').addEventListener('change', () => setTimeout(maj, 500));
 })();
   /* ===== AJOUT : Fenêtre flottante du scan ===== */
@@ -4317,7 +4317,77 @@ window.addEventListener('resize', dessiner);
   });
 
   /* Au démarrage : pas de jeton valide = écran de connexion */
-  if(!valide()) ouvrirPorte();
+  if(!valide()) ouvrirPorte(); else { Object.keys(attente).forEach(k => delete attente[k]); actualiser(); }
+})();
+  /* ===== Export et import sécurisés ===== */
+(function(){
+  const INTERDITES = ['smcOk','smcUrl','smcMineur','smcAge'];
+  const SYMS = Object.keys(BINANCE);
+  const FONDS = ['nuit','noir','vert','violet','gris','clair'];
+  const TEXTE = {
+    smcLang: v => ['fr','en','es','ar','pt','zh','ru','de','hi'].includes(v),
+    smcSource: v => ['binance','bybit','okx'].includes(v),
+    smcSexe: v => ['','H','F','N'].includes(v),
+    smcFib: v => v === '0' || v === '1',
+    smcConf: v => v === '0' || v === '1',
+    smcNom: v => v.length <= 50,
+    smcPhoto: v => v.length < 300000 && /^data:image\/jpeg;base64,[A-Za-z0-9+\/=]+$/.test(v)
+  };
+  const JSONK = ['smcJournal','smcNotes','smcAlarmes','smcSon','smcBE','smcStrat','smcZones','smcInd','smcFond','smcTfs','smcRegles','smcAuto'];
+  const NUM = ['sens','entree','stop','cible','rr','t','taille','res','stop0','r0','beT','stopBE','haut','bas','depuis','tf'];
+
+  const liste = (a, journal) => Array.isArray(a) && a.length < 5000 && a.every(p =>
+    p && typeof p === 'object' &&
+    SYMS.includes(p.sym) && ['FVG','OB','BPR'].includes(p.type) &&
+    NUM.every(k => !(k in p) || (typeof p[k] === 'number' && isFinite(p[k]))) &&
+    (!journal || (typeof p.id === 'number' && isFinite(p.id))) &&
+    (!('etat' in p) || ['attente','ouvert','ferme'].includes(p.etat))
+  );
+
+  /* Export sans les données sensibles */
+  $('expBtn').onclick = () => {
+    const o = {};
+    try{
+      Object.keys(localStorage)
+        .filter(k => k.startsWith('smc') && !INTERDITES.includes(k))
+        .forEach(k => { o[k] = localStorage.getItem(k); });
+    }catch(e){}
+    const txt = JSON.stringify({ smcSauvegarde:1, date:new Date().toISOString(), donnees:o });
+    $('sauvTxt').value = txt;
+    $('sauvTxt').select();
+    try{ navigator.clipboard.writeText(txt).then(() => toast('✔ Copié : colle-le dans un e-mail')); }
+    catch(e){ toast('Sélectionne le texte et copie-le'); }
+  };
+
+  /* Import filtré */
+  $('impBtn').onclick = () => {
+    let o;
+    try{ o = JSON.parse($('sauvTxt').value.trim()); }catch(e){}
+    if(!o || o.smcSauvegarde !== 1 || !o.donnees || typeof o.donnees !== 'object'){
+      toast('⚠️ Texte de sauvegarde invalide'); return;
+    }
+    const propre = {};
+    for(const [k, v] of Object.entries(o.donnees)){
+      if(!k.startsWith('smc') || INTERDITES.includes(k)) continue;
+      if(typeof v !== 'string' || v.length > 1500000) continue;
+      if(Object.prototype.hasOwnProperty.call(TEXTE, k)){
+        if(TEXTE[k](v)) propre[k] = v;
+        continue;
+      }
+      if(!JSONK.includes(k)) continue;
+      let j;
+      try{ j = JSON.parse(v); }catch(e){ continue; }
+      if((k === 'smcJournal' || k === 'smcAuto' || k === 'smcAlarmes') && !liste(j, k === 'smcJournal')) continue;
+      if(k === 'smcFond' && !FONDS.includes(j)) continue;
+      propre[k] = v;
+    }
+    const n = Object.keys(propre).length;
+    if(!n){ toast('⚠️ Rien de valide à importer'); return; }
+    demander('Importer ' + n + ' réglage(s) vérifié(s) ? Cela remplace les données actuelles.', () => {
+      Object.entries(propre).forEach(([k, v]) => { try{ localStorage.setItem(k, v); }catch(e){} });
+      location.reload();
+    });
+  };
 })();
 </script>
 </body>
