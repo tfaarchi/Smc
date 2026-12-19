@@ -4188,6 +4188,79 @@ window.addEventListener('resize', dessiner);
     dessiner();
   }, { passive:false });
 })();
+  /* ===== Souris façon TradingView : réticule, glisser en hauteur, molette centrée, double-clic ===== */
+(function(){
+  cv.style.cursor = 'crosshair';
+
+  /* Réticule : un second canevas posé sur le graphique */
+  const ov = document.createElement('canvas');
+  ov.style.cssText = 'position:absolute;left:0;top:0;pointer-events:none;z-index:2';
+  cv.parentNode.appendChild(ov);
+  const effacer = () => { ov.width = ov.width; };
+
+  function croix(e){
+    const b = etat.bougies;
+    if(b.length < 5) return;
+    const r = cv.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+    ov.style.width = r.width + 'px'; ov.style.height = r.height + 'px';
+    ov.width = Math.round(r.width*dpr); ov.height = Math.round(r.height*dpr);
+    const g = geo(), x = e.clientX - r.left, y = e.clientY - r.top;
+    if(x < g.marge || x > g.W - 66 || y < 0 || y > g.H) return;
+    const c = ov.getContext('2d');
+    c.setTransform(dpr,0,0,dpr,0,0);
+    const i = Math.max(0, Math.min(b.length-1, Math.round((x - g.marge)/g.pas - 0.5 + g.debut)));
+    const xs = g.marge + (i - g.debut + 0.5)*g.pas;
+    c.strokeStyle = 'rgba(143,160,196,0.8)'; c.lineWidth = 1; c.setLineDash([4,4]);
+    c.beginPath(); c.moveTo(xs, 0); c.lineTo(xs, g.H); c.moveTo(g.marge, y); c.lineTo(g.W - 66, y); c.stroke();
+    c.setLineDash([]);
+    c.font = 'bold 11px sans-serif';
+    const prix = g.min + (g.H - y)/g.H*(g.max - g.min);
+    c.fillStyle = '#2c3a5e'; c.fillRect(g.W - 66, y - 9, 66, 18);
+    c.fillStyle = '#fff'; c.fillText(fmt(prix), g.W - 62, y + 4);
+    const txt = hh(b[i].t), w = c.measureText(txt).width + 10;
+    const gx = Math.max(g.marge, Math.min(g.W - 66 - w, xs - w/2));
+    c.fillStyle = '#2c3a5e'; c.fillRect(gx, g.H - 18, w, 18);
+    c.fillStyle = '#fff'; c.fillText(txt, gx + 5, g.H - 5);
+  }
+  cv.addEventListener('mousemove', croix);
+  cv.addEventListener('mouseleave', effacer);
+
+  /* Glisser : en plus du déplacement horizontal, déplacement vertical */
+  let libre = false, glisse = false, yPrec = 0;
+  window.addEventListener('touchstart', e => { if(!e.isTrusted) libre = false; }, { capture:true, passive:true });
+  window.addEventListener('touchstart', e => { if(!e.isTrusted) libre = true; }, { passive:true });
+  cv.addEventListener('mousedown', e => {
+    if(e.button !== 0) return;
+    glisse = libre && !dessin.mode;
+    yPrec = e.clientY;
+    if(glisse) cv.style.cursor = 'grabbing';
+  });
+  window.addEventListener('mousemove', e => {
+    if(!glisse) return;
+    const dy = e.clientY - yPrec; yPrec = e.clientY;
+    vue.vo += dy*1.08/(cv.clientHeight*vue.vz);
+    dessiner();
+  });
+  window.addEventListener('mouseup', () => { glisse = false; cv.style.cursor = 'crosshair'; });
+
+  /* Molette : zoom dans le temps centré sur la souris (Maj = zoom des prix, comme avant) */
+  window.addEventListener('wheel', e => {
+    if(e.target !== cv || e.shiftKey || etat.bougies.length < 5) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    const g = geo(), x = e.clientX - cv.getBoundingClientRect().left;
+    const nb2 = Math.round(Math.min(300, Math.max(15, vue.nb*Math.exp((e.deltaY || e.deltaX)/500))));
+    if(nb2 === vue.nb) return;
+    const ancre = g.debut + (x - g.marge)/g.pas - 0.5;
+    const debut2 = ancre - ((x - g.marge)/((g.W - 122)/nb2) - 0.5);
+    vue.nb = nb2;
+    vue.decal = Math.round(etat.bougies.length - (debut2 + nb2));
+    dessiner(); croix(e);
+  }, { capture:true, passive:false });
+
+  /* Double-clic sur une barre : remise à zéro */
+  $('zoneprix').addEventListener('dblclick', () => { vue.vz = 1; vue.vo = 0; dessiner(); });
+  $('zonedate').addEventListener('dblclick', () => { vue.nb = 80; vue.decal = -20; dessiner(); });
+})();
 </script>
 </body>
 </html>
