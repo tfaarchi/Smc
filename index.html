@@ -4438,6 +4438,38 @@ window.addEventListener('resize', dessiner);
     });
   };
 })();
+  /* ===== Changer mon mot de passe ===== */
+(function(){
+  const W = 'https://smc-api.tadidafoutsiwaarnaud.workers.dev';
+  const menu = document.querySelector('[style*="width:75%"]');
+  if(!menu) return;
+  const st = 'display:block;width:100%;margin-top:6px;padding:10px;font-size:16px;border-radius:8px;border:1px solid #2c3a5e;background:#0e1628;color:#e6ebf5';
+  const bouton = document.createElement('button');
+  bouton.textContent = '🔑 Changer mon mot de passe';
+  bouton.style.cssText = 'display:block;width:100%;margin:8px 0;padding:12px;text-align:left';
+  const zone = document.createElement('div');
+  zone.style.display = 'none';
+  zone.innerHTML = '<input id="mpA" type="password" placeholder="Ancien mot de passe" autocomplete="current-password" style="' + st + '"><input id="mpN" type="password" placeholder="Nouveau (8 caractères minimum)" autocomplete="new-password" style="' + st + '"><button id="mpOk" style="margin-top:8px">Valider</button><div id="mpM" class="petit" style="margin-top:6px"></div>';
+  menu.append(bouton, zone);
+  bouton.onclick = () => { zone.style.display = zone.style.display === 'none' ? 'block' : 'none'; };
+  $('mpOk').onclick = async () => {
+    const ancien = $('mpA').value, nouveau = $('mpN').value, m = $('mpM');
+    if(!ancien || !nouveau){ m.style.color = '#ff5c5c'; m.textContent = 'Remplis les deux champs'; return; }
+    $('mpOk').disabled = true; m.style.color = ''; m.textContent = '...';
+    try{
+      let jeton = ''; try{ jeton = localStorage.getItem('acces_jeton') || ''; }catch(e){}
+      const r = await fetch(W + '/password', {
+        method:'POST',
+        headers:{ 'Content-Type':'application/json', 'Authorization':'Bearer ' + jeton },
+        body: JSON.stringify({ ancien, nouveau })
+      });
+      const j = await r.json();
+      if(j.ok){ m.style.color = '#2ecc71'; m.textContent = '✔ Mot de passe changé'; $('mpA').value = ''; $('mpN').value = ''; }
+      else { m.style.color = '#ff5c5c'; m.textContent = j.erreur || 'Erreur'; }
+    }catch(e){ m.style.color = '#ff5c5c'; m.textContent = 'Connexion impossible'; }
+    $('mpOk').disabled = false;
+  };
+})();
 </script>
 </body>
 </html>
