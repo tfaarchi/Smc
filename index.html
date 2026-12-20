@@ -4271,8 +4271,10 @@ window.addEventListener('resize', dessiner);
   let demarre = $('porte').style.display === 'none';
   let creation = false;
 
-  const ouvrirPorte = () => {
-    $('pm1').value = ''; $('pe').textContent = ''; $('pb1').disabled = false;
+    const ouvrirPorte = () => {
+    const dejaOuverte = $('porte').style.display === 'flex';
+    if(!dejaOuverte){ $('pm1').value = ''; $('pe').textContent = ''; }
+    $('pb1').disabled = false;
     $('porte').style.display = 'flex';
   };
 
@@ -4308,7 +4310,7 @@ window.addEventListener('resize', dessiner);
   window.fetch = async function(u, o){
     let s = String(u);
     if(s.startsWith(ANCIEN + '/time_series')) s = W + s.slice(ANCIEN.length);
-    if(s.startsWith(W + '/time_series')){
+    if(s.startsWith(W + '/time_series')){       if(!valide()) return new Response(JSON.stringify({ status:'error', message:'Non connecté' }), { status:401, headers:{ 'Content-Type':'application/json' } });
       o = Object.assign({}, o, { headers: Object.assign({}, o && o.headers, { Authorization: 'Bearer ' + lire() }) });
       const r = await f0.call(window, s, o);
       if(r.status === 401){ garder(''); ouvrirPorte(); }
