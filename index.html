@@ -4151,20 +4151,21 @@ window.addEventListener('resize', dessiner);
 })();
   /* ===== Souris sur le graphique : déplacer, dessiner, molette ===== */
 (function(){
-  if(typeof Touch === 'undefined' || typeof TouchEvent === 'undefined') return;
   let actif = false, dernierTactile = 0;
   cv.style.cursor = 'grab';
 
   /* Ignore les faux clics que le téléphone envoie après un vrai toucher */
   window.addEventListener('touchstart', e => { if(e.isTrusted) dernierTactile = Date.now(); }, { capture:true, passive:true });
   const tactileRecent = () => Date.now() - dernierTactile < 1000;
-
   const envoyer = (type, e) => {
-    const t = new Touch({ identifier:99, target:cv, clientX:e.clientX, clientY:e.clientY, pageX:e.pageX, pageY:e.pageY, screenX:e.screenX, screenY:e.screenY });
+    const t = { identifier:99, target:cv, clientX:e.clientX, clientY:e.clientY, pageX:e.pageX, pageY:e.pageY, screenX:e.screenX, screenY:e.screenY };
     const fin = type === 'touchend';
-    cv.dispatchEvent(new TouchEvent(type, { touches:fin ? [] : [t], targetTouches:fin ? [] : [t], changedTouches:[t], bubbles:true, cancelable:true }));
+    const ev = new Event(type, { bubbles:true, cancelable:true });
+    ev.touches = fin ? [] : [t];
+    ev.targetTouches = ev.touches;
+    ev.changedTouches = [t];
+    cv.dispatchEvent(ev);
   };
-
   cv.addEventListener('mousedown', e => {
     if(e.button !== 0 || tactileRecent()) return;
     actif = true; cv.style.cursor = 'grabbing';
