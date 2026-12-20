@@ -136,7 +136,7 @@ const cv = $('graph'), cx = cv.getContext('2d');
 const fmt = v => v>100 ? v.toFixed(2) : v.toFixed(5);
 const hc = x => new Date(x).toLocaleString(LOC[L],{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
 const hh = x => new Date(x).toLocaleString(LOC[L],{weekday:'short',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
-const HASH = 'dadcfffd269fbc8ea053cf068c96bce13a11710ba2d213d50a0e5de35a06709f';
+const HASH = '';
 
 async function chargerBougies(symbole, tf){
   const url = 'https://api.binance.com/api/v3/klines?symbol=' + BINANCE[symbole] + '&interval=' + BINTF[tf] + '&limit=500';
