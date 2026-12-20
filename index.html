@@ -4304,6 +4304,15 @@ window.addEventListener('resize', dessiner);
   gateTexte = function(){ gateBase(); maj(); };
   $('oubli').style.display = 'none';
   maj();
+    try{
+    const par = new URLSearchParams(location.search), c = par.get('code'), n = par.get('nom');
+    if(c){
+      champCode.value = c.toUpperCase();
+      if(n) champNom.value = n.toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 20);
+      creation = true; maj();
+      history.replaceState(null, '', location.pathname);
+    }
+  }catch(e){}
 
   /* Redirige les anciennes adresses et ajoute le jeton */
   const f0 = window.fetch;
