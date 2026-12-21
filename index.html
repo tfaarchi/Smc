@@ -4525,6 +4525,110 @@ window.addEventListener('resize', dessiner);
   const s = [...document.querySelectorAll('summary')].find(x => x.textContent.includes('🔒'));
   if(s) s.parentNode.appendChild(lien());
 })();
+  /* ===== Avis des utilisateurs ===== */
+(function(){
+  const URL_AVIS = 'https://smc-avis.tadidafoutsiwaarnaud.workers.dev';  // vérifie l'adresse
+  const ADMIN = 'ton_nom_utilisateur';   // en minuscules, À REMPLACER
+  const lire = k => { try{ return localStorage.getItem(k) || ''; }catch(e){ return ''; } };
+  const ecrire = (k,v) => { try{ localStorage.setItem(k,v); }catch(e){} };
+  const moi = () => lire('proprio_donnees');
+  const connecte = () => !!moi() && !!lire('acces_jeton') && $('porte').style.display !== 'flex';
+  const fr = () => L === 'fr';
+  const champ = 'width:100%;margin-top:8px;padding:10px;font:inherit;font-size:16px;border-radius:8px;border:1px solid #2c3a5e;background:#0e1628;color:#e6ebf5';
+  const creer = (balise, texte, style, parent) => {
+    const e = document.createElement(balise);
+    e.textContent = texte; e.style.cssText = style;
+    if(parent) parent.appendChild(e);
+    return e;
+  };
+  const boite = 'display:none;position:fixed;right:12px;bottom:16px;width:min(320px,calc(100% - 24px));max-height:75vh;overflow:auto;z-index:155;background:#141c2e;color:#e6ebf5;border:2px solid #4da3ff;border-radius:16px 16px 4px 16px;padding:14px;box-shadow:0 4px 18px rgba(0,0,0,.6)';
+
+  /* ----- Côté utilisateur : la bulle ----- */
+  const bulle = creer('div', '', boite, document.body);
+  let courante = 0, plusTard = 0;
+
+  function montrer(d){
+    courante = d.id; bulle.innerHTML = '';
+    creer('b', d.question || (fr() ? 'Êtes-vous satisfait de l’application ?' : 'Are you happy with the app?'), '', bulle);
+    const etoiles = creer('div', '', 'display:flex;gap:4px;margin-top:8px', bulle);
+    let note = 0;
+    const boutons = [1,2,3,4,5].map(n => {
+      const b = creer('button', '☆', 'flex:1;font-size:22px', etoiles);
+      b.onclick = () => { note = n; boutons.forEach((x,i) => { x.textContent = i < n ? '★' : '☆'; }); };
+      return b;
+    });
+    const texte = creer('textarea', '', champ, bulle);
+    texte.rows = 3; texte.maxLength = 1000;
+    texte.placeholder = fr() ? 'Vos suggestions (facultatif)' : 'Your suggestions (optional)';
+    const actions = creer('div', '', 'display:flex;gap:8px;margin-top:8px', bulle);
+    const ok = creer('button', fr() ? 'Envoyer mon avis' : 'Send my feedback', 'flex:1', actions);
+    creer('button', fr() ? 'Plus tard' : 'Later', '', actions).onclick = () => { plusTard = d.id; bulle.style.display = 'none'; };
+    ok.onclick = async () => {
+      if(!note){ toast(fr() ? 'Touchez une étoile' : 'Tap a star'); return; }
+      ok.disabled = true;
+      try{
+        const r = await fetch(URL_AVIS + '/avis', { method:'POST', headers:{ 'Content-Type':'application/json' },
+          body:JSON.stringify({ nom:moi(), demande:d.id, note, texte:texte.value.trim() }) });
+        if(!r.ok) throw new Error();
+        ecrire('avis_vu_' + moi(), String(d.id));
+        bulle.style.display = 'none';
+        toast(fr() ? '✔ Merci pour votre avis' : '✔ Thank you for your feedback');
+      }catch(e){ ok.disabled = false; toast(fr() ? 'Envoi impossible, réessayez' : 'Could not send, try again'); }
+    };
+    bulle.style.display = 'block';
+    if(navigator.vibrate) navigator.vibrate(200);
+  }
+
+  async function verifier(){
+    if(document.hidden || !connecte() || bulle.style.display === 'block') return;
+    try{
+      const d = await (await fetch(URL_AVIS + '/demande?nom=' + encodeURIComponent(moi()), { cache:'no-store' })).json();
+      if(d && d.id && d.id !== plusTard && String(d.id) !== lire('avis_vu_' + moi())) montrer(d);
+    }catch(e){}
+  }
+  setTimeout(verifier, 4000);
+  setInterval(verifier, 120000);
+
+  /* ----- Côté administrateur : envoyer et lire ----- */
+  const menu = document.querySelector('[style*="width:75%"]');
+  if(!menu || moi() !== ADMIN) return;
+  const ouvrir = creer('button', '📣 Avis (administrateur)', 'display:block;width:100%;margin:8px 0;padding:12px;text-align:left', menu);
+  const zone = creer('div', '', 'display:none', menu);
+  const question = creer('textarea', '', champ, zone);
+  question.rows = 2; question.maxLength = 300; question.placeholder = 'Ta question (facultatif)';
+  const pour = creer('input', '', champ, zone);
+  pour.placeholder = 'Nom d’un utilisateur (vide = tous)';
+  const envoyerB = creer('button', '📨 Envoyer la demande', 'width:100%;margin-top:8px', zone);
+  const voirB = creer('button', '📥 Voir les réponses', 'width:100%;margin-top:8px', zone);
+  const liste = creer('div', '', 'margin-top:8px;font-size:14px', zone);
+  ouvrir.onclick = () => { zone.style.display = zone.style.display === 'none' ? 'block' : 'none'; };
+
+  async function appel(chemin, corps){
+    let cle = lire('adm_cle');
+    if(!cle){ cle = (prompt('Clé administrateur') || '').trim(); if(!cle) throw new Error('Clé manquante'); ecrire('adm_cle', cle); }
+    const r = await fetch(URL_AVIS + chemin, { method:corps ? 'POST' : 'GET', cache:'no-store',
+      headers:{ 'Content-Type':'application/json', 'X-Admin':cle }, body:corps ? JSON.stringify(corps) : undefined });
+    const j = await r.json();
+    if(r.status === 401) ecrire('adm_cle', '');
+    if(!r.ok) throw new Error(j.erreur || 'Erreur');
+    return j;
+  }
+  envoyerB.onclick = async () => {
+    try{ await appel('/demande', { question:question.value.trim(), pour:pour.value.trim() }); toast('✔ Demande envoyée'); }
+    catch(e){ toast('⚠️ ' + e.message); }
+  };
+  voirB.onclick = async () => {
+    liste.textContent = 'Chargement...';
+    try{
+      const a = await appel('/avis');
+      liste.textContent = a.length ? a.length + ' réponse(s), moyenne ' + (a.reduce((s,x) => s + x.note, 0)/a.length).toFixed(1) + '/5' : 'Aucune réponse pour le moment.';
+      a.forEach(x => {
+        const c = creer('div', '', 'border-top:1px solid #2c3a5e;padding:8px 0;white-space:pre-wrap;overflow-wrap:anywhere', liste);
+        c.textContent = x.nom + ' ' + '★'.repeat(x.note) + '\n' + new Date(x.date).toLocaleString('fr-FR') + (x.texte ? '\n' + x.texte : '');
+      });
+    }catch(e){ liste.textContent = '⚠️ ' + e.message; }
+  };
+})();
 </script>
 </body>
 </html>
