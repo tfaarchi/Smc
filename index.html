@@ -4528,7 +4528,7 @@ window.addEventListener('resize', dessiner);
   /* ===== Avis des utilisateurs ===== */
 (function(){
   const URL_AVIS = 'https://smc-avis.tadidafoutsiwaarnaud.workers.dev';  // vérifie l'adresse
-  const ADMIN = 'ton_nom_utilisateur';   // en minuscules, À REMPLACER
+  const ADMIN = 'tadida';   // en minuscules, À REMPLACER
   const lire = k => { try{ return localStorage.getItem(k) || ''; }catch(e){ return ''; } };
   const ecrire = (k,v) => { try{ localStorage.setItem(k,v); }catch(e){} };
   const moi = () => lire('proprio_donnees');
