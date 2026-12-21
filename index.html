@@ -4509,6 +4509,21 @@ window.addEventListener('resize', dessiner);
   oeil($('mpA'));
   oeil($('mpN'));
 })();
+  /* ===== Lien vers la politique de confidentialité ===== */
+(function(){
+  Object.entries({fr:'Politique de confidentialité', en:'Privacy policy (in French)', es:'Política de privacidad (en francés)', ar:'سياسة الخصوصية (بالفرنسية)', pt:'Política de privacidade (em francês)', zh:'隐私政策(法语)', ru:'Политика конфиденциальности (на французском)', de:'Datenschutzerklärung (Französisch)', hi:'गोपनीयता नीति (फ़्रेंच में)'})
+    .forEach(([l,v]) => { T[l].conf = v; });
+  const lien = () => {
+    const a = document.createElement('a');
+    a.href = 'confidentialite.html'; a.target = '_blank'; a.rel = 'noopener';
+    a.dataset.i = 'conf'; a.textContent = t('conf');
+    a.style.cssText = 'display:inline-block;padding:8px 0;color:#4da3ff;font-size:14px';
+    return a;
+  };
+  $('porte').appendChild(lien());
+  const s = [...document.querySelectorAll('summary')].find(x => x.textContent.includes('🔒'));
+  if(s) s.parentNode.appendChild(lien());
+})();
 </script>
 </body>
 </html>
