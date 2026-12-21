@@ -4614,8 +4614,8 @@ window.addEventListener('resize', dessiner);
     return j;
   }
   envoyerB.onclick = async () => {
-    try{ await appel('/demande', { question:question.value.trim(), pour:pour.value.trim() }); toast('✔ Demande envoyée'); }
-    catch(e){ toast('⚠️ ' + e.message); }
+    try{ await appel('/demande', { question:question.value.trim(), pour:pour.value.trim() }); liste.textContent = '✔ Demande envoyée'; }
+    catch(e){ liste.textContent = '⚠️ ' + e.message;}
   };
   voirB.onclick = async () => {
     liste.textContent = 'Chargement...';
