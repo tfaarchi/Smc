@@ -4509,15 +4509,16 @@ window.addEventListener('resize', dessiner);
   oeil($('mpA'));
   oeil($('mpN'));
 })();
-  /* ===== Lien vers la politique de confidentialité ===== */
+    /* ===== Lien vers la politique de confidentialité ===== */
 (function(){
-  Object.entries({fr:'Politique de confidentialité', en:'Privacy policy (in French)', es:'Política de privacidad (en francés)', ar:'سياسة الخصوصية (بالفرنسية)', pt:'Política de privacidade (em francês)', zh:'隐私政策(法语)', ru:'Политика конфиденциальности (на французском)', de:'Datenschutzerklärung (Französisch)', hi:'गोपनीयता नीति (फ़्रेंच में)'})
+  Object.entries({fr:'Politique de confidentialité', en:'Privacy policy', es:'Política de privacidad', ar:'سياسة الخصوصية', pt:'Política de privacidade', zh:'隐私政策', ru:'Политика конфиденциальности', de:'Datenschutzerklärung', hi:'गोपनीयता नीति'})
     .forEach(([l,v]) => { T[l].conf = v; });
   const lien = () => {
     const a = document.createElement('a');
-    a.href = 'confidentialite.html'; a.target = '_blank'; a.rel = 'noopener';
+    a.href = 'confidentialite.html?l=' + L; a.target = '_blank'; a.rel = 'noopener';
     a.dataset.i = 'conf'; a.textContent = t('conf');
     a.style.cssText = 'display:inline-block;padding:8px 0;color:#4da3ff;font-size:14px';
+    a.addEventListener('click', () => { a.href = 'confidentialite.html?l=' + L; });
     return a;
   };
   $('porte').appendChild(lien());
