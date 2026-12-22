@@ -4686,6 +4686,36 @@ window.addEventListener('resize', dessiner);
   });
   nommer(); dessiner();
 })();
+  /* ===== Étape 1 : zones selon l'unité de temps ===== */
+async function actualiser(){
+  const n = ++numeroMaj, sym = etat.symbole, tf = etat.tf;
+  if(sym + '|' + tf !== cleMaj){
+    cleMaj = sym + '|' + tf;
+    etat.bougies = []; etat.zones = []; etat.idees = []; etat.fibo = null;
+    $('prix').textContent = '--';
+    dessiner();
+  }
+  const perime = () => n !== numeroMaj || sym !== etat.symbole || tf !== etat.tf;
+  try{
+    const h1 = await chargerBougies(sym, 60);
+    const bougies = (tf === 60) ? h1 : await chargerBougies(sym, tf);
+    if(perime()) return;
+    let zones = detecterFVG(bougies).concat(detecterOB(bougies));
+    zones = zones.concat(detecterBPR(zones.filter(z => z.type === 'FVG')));
+    zones = zones.filter(z => estIntacte(z, bougies)).map(z => ({ ...z, t: bougies[z.i].t }));
+    zones = zones.filter(z => tf > 60 || memeJour(z.t));
+    zones = zones.filter(z => filtre.type === 'TOUT' || z.type === filtre.type);
+    etat.bougies = bougies.slice();
+    etat.zones = zones.slice(-8);
+    const prix = bougies[bougies.length-1].c;
+    etat.fibo = calculerFibo(bougies);
+    etat.idees = construireIdees(etat.zones, prix, etat.fibo);
+    $('prix').textContent = fmt(prix);
+    dessiner(); afficherIdees(); calculerRisque(); verifierAlertes(prix); verifierPositions();
+  }catch(e){
+    if(!perime()) $('idees').innerHTML = '<span class="petit">' + t('err') + ' : ' + e.message + '</span>';
+  }
+}
 </script>
 </body>
 </html>
