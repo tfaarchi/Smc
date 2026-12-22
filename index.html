@@ -4629,63 +4629,6 @@ window.addEventListener('resize', dessiner);
     }catch(e){ liste.textContent = '⚠️ ' + e.message; }
   };
 })();
-  /* ===== Fibonacci avec points choisis ===== */
-(function(){
-  let pts = {}, pose = false, a = null, x0 = 0, y0 = 0;
-  try{ pts = JSON.parse(localStorage.getItem('smcFibPts')) || {}; }catch(e){}
-  const sauver = () => { try{ localStorage.setItem('smcFibPts', JSON.stringify(pts)); }catch(e){} };
-
-  const bouton = document.createElement('button');
-  $('zon').insertAdjacentElement('afterend', bouton);
-  const nommer = () => {
-    bouton.textContent = pose ? (a ? '📍 Touche la fin' : '📍 Touche le début')
-      : pts[etat.symbole] ? '❌ Effacer mes points' : '📍 Placer Fibo';
-    bouton.classList.toggle('actif', pose);
-  };
-
-  bouton.onclick = () => {
-    if(pose){ pose = false; a = null; }
-    else if(pts[etat.symbole]){ delete pts[etat.symbole]; sauver(); }
-    else { pose = true; a = null; toast('Touche le début (Fibo auto doit être activé)'); }
-    nommer(); dessiner();
-  };
-
-  const avant = dessiner;
-  dessiner = function(){
-    const auto = etat.fibo, p = pts[etat.symbole];
-    if(p && memeJour(p.b.t)){
-      const haut = Math.max(p.a.p, p.b.p), bas = Math.min(p.a.p, p.b.p), niv = {};
-      [0, 0.5, 0.618, 0.705, 0.79, 1].forEach(r => { niv[r] = p.b.p + (p.a.p - p.b.p)*r; });
-      etat.fibo = { haut, bas, hauss:p.b.p > p.a.p, niv };
-    }
-    avant();
-    etat.fibo = auto;
-    nommer();
-  };
-
-  function choisir(t){
-    if(etat.bougies.length < 5) return;
-    const g = geo(), q = ptDe({ touches:[t] });
-    const x = etat.bougies[Math.round((q.t - g.t0)/g.iv)];
-    if(!x || !memeJour(x.t)){ toast('⚠️ Choisis une bougie de la journée'); return; }
-    const point = { t:x.t, p:Math.abs(q.p - x.h) < Math.abs(q.p - x.l) ? x.h : x.l };
-    if(!a){ a = point; toast('Maintenant touche la fin'); }
-    else if(point.p === a.p){ toast('⚠️ Choisis un autre prix'); }
-    else { pts[etat.symbole] = { a, b:point }; sauver(); a = null; pose = false; }
-    nommer(); dessiner();
-  }
-
-  ['touchstart','touchmove','touchend'].forEach(type => {
-    window.addEventListener(type, e => {
-      if(!pose || e.target !== cv) return;
-      e.stopPropagation();
-      const t = e.changedTouches[0];
-      if(type === 'touchstart'){ x0 = t.clientX; y0 = t.clientY; }
-      if(type === 'touchend' && Math.hypot(t.clientX - x0, t.clientY - y0) < 12) choisir(t);
-    }, { capture:true, passive:true });
-  });
-  nommer(); dessiner();
-})();
   /* ===== Étape 1 : zones selon l'unité de temps ===== */
 async function actualiser(){
   const n = ++numeroMaj, sym = etat.symbole, tf = etat.tf;
