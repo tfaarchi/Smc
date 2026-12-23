@@ -228,7 +228,7 @@ function dessiner(){
   (vue.zones === false ? [] : etat.zones).forEach(z => {
     const i0 = tous.findIndex(x => x.t >= z.t);
     if(i0 < 0 || i0 >= fin) return;
-                let i1 = tous.length-1;
+        let i1 = tous.length-1;
     let touche = -1, conf = -1;
     for(let k=i0+2;k<tous.length;k++){
       const x = tous[k];
@@ -2409,20 +2409,10 @@ window.addEventListener('resize', dessiner);
         for(let k = z.i + 2; k < b.length; k++){
           const casse = z.sens > 0 ? b[k].c < z.bas : b[k].c > z.haut;
           if(!casse) continue;
-                    let fin = b.length - 1;
-          let touche = -1, conf = -1;
+          let fin = b.length - 1;
           for(let m = k + 1; m < b.length; m++){
-            const x = b[m];
-            if(z.sens > 0 ? x.c > z.haut : x.c < z.bas){ if(touche < 0) touche = m; break; }
-            if(touche < 0 && x.l <= z.haut && x.h >= z.bas) touche = m;
-            if(touche < 0) continue;
-            const p = b.slice(Math.max(0,m-3), m);
-            const ok = z.sens > 0 ? x.c < x.o && x.c < Math.min(...p.map(q => q.l))
-                                  : x.c > x.o && x.c > Math.max(...p.map(q => q.h));
-            if(ok){ conf = m; break; }
+            if(z.sens > 0 ? b[m].c > z.haut : b[m].c < z.bas){ fin = m; break; }
           }
-          if(conf >= 0) fin = conf;
-          else if(touche >= 0) fin = touche;
           const bas = z.sens > 0;
           cx.fillStyle = bas ? 'rgba(255,92,92,0.28)' : 'rgba(46,204,113,0.28)';
           cx.fillRect(X(k), Y(z.haut), Math.max(4, X(fin) - X(k)), Math.max(2, Y(z.bas) - Y(z.haut)));
@@ -2431,6 +2421,9 @@ window.addEventListener('resize', dessiner);
         }
       });
     };
+    if(cfg.brk) inverse(detecterOB(b), 'BRK');
+    if(cfg.ifvg) inverse(detecterFVG(b), 'IFVG');
+
     /* EQH / EQL */
     if(cfg.eq){
       ['H','L'].forEach(tp => {
@@ -4211,7 +4204,7 @@ window.addEventListener('resize', dessiner);
   ov.style.cssText = 'position:absolute;left:0;top:0;pointer-events:none;z-index:2';
   cv.parentNode.appendChild(ov);
   const effacer = () => { ov.width = ov.width; };
-  let repere = null;
+    let repere = null;
 
   function tracerCroix(){
     effacer();
@@ -4566,6 +4559,7 @@ window.addEventListener('resize', dessiner);
 })();
   /* ===== Avis des utilisateurs ===== */
 (function(){
+  return;
   const URL_AVIS = 'https://smc-avis.tadidafoutsiwaarnaud.workers.dev';  // vérifie l'adresse
   const ADMIN = 'tadida';   // en minuscules, À REMPLACER
   const lire = k => { try{ return localStorage.getItem(k) || ''; }catch(e){ return ''; } };
@@ -4700,7 +4694,7 @@ async function actualiser(){
 }
   /* ===== Étape 3 : idées séparées par stratégie ===== */
 (function(){
-  const NOMS = { OB:'Order Block', FVG:'FVG', BPR:'BPR', BRK:'Breaker', IFVG:'IFVG' };
+  const NOMS = { OB:'Order Block', FVG:'FVG', BPR:'BPR' };
   let choix = 'OB';
   try{ choix = localStorage.getItem('smcVue') || 'OB'; }catch(e){}
 
@@ -4752,83 +4746,146 @@ async function actualiser(){
   afficherIdees = function(){ avant(); montrer(); };
   actualiser();
 })();
-  /* ===== Breaker et IFVG : confirmations et alarmes ===== */
+  /* ===== Messages et avis avec suivi ===== */
 (function(){
-  const inverser = (liste, type, b) => liste.slice(-40).flatMap(z => {
-    for(let k=z.i+2;k<b.length;k++){
-      if(z.sens>0 ? b[k].c < z.bas : b[k].c > z.haut)
-        return [{ type, sens:-z.sens, haut:z.haut, bas:z.bas, i:k-1, t:b[k-1].t }];
-    }
-    return [];
-  });
-  const avant = construireIdees;
-  construireIdees = function(zones, prix, fibo){
-    let cfg = {};
-    try{ cfg = JSON.parse(localStorage.getItem('smcStrat')) || {}; }catch(e){}
-    const b = etat.bougies;
-    [['brk','BRK',detecterOB], ['ifvg','IFVG',detecterFVG]].forEach(([cle,type,detecter]) => {
-      if(!cfg[cle]) return;
-      const nv = inverser(detecter(b), type, b)
-        .filter(z => estIntacte(z, b) && (etat.tf > 60 || memeJour(z.t)))
-        .sort((x,y) => x.i - y.i).slice(-5);
-      zones.push(...nv);
-    });
-    return avant(zones, prix, fibo);
+  const URL_AVIS = 'https://smc-avis.tadidafoutsiwaarnaud.workers.dev';
+  const ADMIN = 'tadida';
+  const lire = k => { try{ return localStorage.getItem(k) || ''; }catch(e){ return ''; } };
+  const ecrire = (k,v) => { try{ localStorage.setItem(k,v); }catch(e){} };
+  const moi = () => lire('proprio_donnees');
+  const connecte = () => !!moi() && !!lire('acces_jeton') && $('porte').style.display !== 'flex';
+  const fr = () => L === 'fr';
+  const champ = 'width:100%;margin-top:8px;padding:10px;font:inherit;font-size:16px;border-radius:8px;border:1px solid #2c3a5e;background:#0e1628;color:#e6ebf5';
+  const creer = (balise, texte, style, parent) => {
+    const e = document.createElement(balise);
+    e.textContent = texte; e.style.cssText = style;
+    if(parent) parent.appendChild(e);
+    return e;
   };
-  actualiser();
-})();
-  /* ===== Historique des confirmations du jour ===== */
-(function(){
-  let cle = '', passes = [];
-  const lire = k => { try{ return JSON.parse(localStorage.getItem(k)) || {}; }catch(e){ return {}; } };
+  const JSONH = { 'Content-Type':'application/json' };
 
-  function confirmee(z, b){
-    const achat = z.sens > 0;
-    let touche = false;
-    for(let k=z.i+2;k<b.length;k++){
-      const x = b[k];
-      if(achat ? x.c < z.bas : x.c > z.haut) return false;
-      if(x.l <= z.haut && x.h >= z.bas) touche = true;
-      if(!touche) continue;
-      const p = b.slice(Math.max(0,k-3), k);
-      if(achat ? x.c > x.o && x.c > Math.max(...p.map(q => q.h))
-               : x.c < x.o && x.c < Math.min(...p.map(q => q.l))) return true;
+  /* ----- Côté utilisateur : la bulle ----- */
+  const bulle = creer('div', '', 'display:none;position:fixed;right:12px;bottom:16px;width:min(320px,calc(100% - 24px));max-height:75vh;overflow:auto;z-index:155;background:#141c2e;color:#e6ebf5;border:2px solid #4da3ff;border-radius:16px 16px 4px 16px;padding:14px;box-shadow:0 4px 18px rgba(0,0,0,.6)', document.body);
+  let plusTard = 0;
+
+  function montrer(d){
+    bulle.innerHTML = '';
+    creer('div', d.question || (fr() ? 'Êtes-vous satisfait de l’application ?' : 'Are you happy with the app?'), 'font-weight:700;white-space:pre-wrap;overflow-wrap:anywhere', bulle);
+    if(d.simple){
+      const ok = creer('button', 'OK', 'width:100%;margin-top:10px', bulle);
+      ok.onclick = async () => {
+        ok.disabled = true;
+        try{
+          const r = await fetch(URL_AVIS + '/lu', { method:'POST', headers:JSONH, body:JSON.stringify({ nom:moi(), demande:d.id }) });
+          if(!r.ok) throw new Error();
+          bulle.style.display = 'none';
+        }catch(e){ ok.disabled = false; toast(fr() ? 'Envoi impossible, réessayez' : 'Could not send, try again'); }
+      };
+    } else {
+      const etoiles = creer('div', '', 'display:flex;gap:4px;margin-top:8px', bulle);
+      let note = 0;
+      const boutons = [1,2,3,4,5].map(n => {
+        const b = creer('button', '☆', 'flex:1;font-size:22px', etoiles);
+        b.onclick = () => { note = n; boutons.forEach((x,i) => { x.textContent = i < n ? '★' : '☆'; }); };
+        return b;
+      });
+      const texte = creer('textarea', '', champ, bulle);
+      texte.rows = 3; texte.maxLength = 1000;
+      texte.placeholder = fr() ? 'Vos suggestions (facultatif)' : 'Your suggestions (optional)';
+      const actions = creer('div', '', 'display:flex;gap:8px;margin-top:8px', bulle);
+      const ok = creer('button', fr() ? 'Envoyer mon avis' : 'Send my feedback', 'flex:1', actions);
+      creer('button', fr() ? 'Plus tard' : 'Later', '', actions).onclick = () => { plusTard = d.id; bulle.style.display = 'none'; };
+      ok.onclick = async () => {
+        if(!note){ toast(fr() ? 'Touchez une étoile' : 'Tap a star'); return; }
+        ok.disabled = true;
+        try{
+          const r = await fetch(URL_AVIS + '/avis', { method:'POST', headers:JSONH, body:JSON.stringify({ nom:moi(), demande:d.id, note, texte:texte.value.trim() }) });
+          if(!r.ok) throw new Error();
+          bulle.style.display = 'none';
+          toast(fr() ? '✔ Merci pour votre avis' : '✔ Thank you for your feedback');
+        }catch(e){ ok.disabled = false; toast(fr() ? 'Envoi impossible, réessayez' : 'Could not send, try again'); }
+      };
     }
-    return false;
+    bulle.style.display = 'block';
+    if(navigator.vibrate) navigator.vibrate(200);
   }
 
-  function chercher(b){
-    const actif = lire('smcZones'), st = lire('smcStrat');
-    const fvg = detecterFVG(b), ob = detecterOB(b);
-    const z = fvg.concat(ob, detecterBPR(fvg)).filter(x => actif[x.type] !== false);
-    const inverser = (liste, type) => liste.forEach(s => {
-      for(let k=s.i+2;k<b.length;k++){
-        if(s.sens>0 ? b[k].c < s.bas : b[k].c > s.haut){
-          z.push({ type, sens:-s.sens, haut:s.haut, bas:s.bas, i:k-1 }); break;
-        }
-      }
-    });
-    if(st.brk) inverser(ob, 'BRK');
-    if(st.ifvg) inverser(fvg, 'IFVG');
-    return z.map(x => ({ ...x, t:b[x.i].t, stop: x.sens>0 ? x.bas : x.haut }))
-      .filter(x => etat.tf > 60 || memeJour(x.t));
+  async function verifier(){
+    if(document.hidden || !connecte() || bulle.style.display === 'block') return;
+    try{
+      const d = await (await fetch(URL_AVIS + '/demande?nom=' + encodeURIComponent(moi()), { cache:'no-store' })).json();
+      if(d && d.id && d.id !== plusTard) montrer(d);
+    }catch(e){}
   }
+  setTimeout(verifier, 4000);
+  setInterval(verifier, 60000);
 
-  const meme = z => [z.type, z.sens, z.haut, z.bas, z.t].join('|');
-  const avant = dessiner;
-  dessiner = function(){
-    const b = etat.bougies;
-    if(b.length < 5) return avant();
-    const d = b[b.length-1];
-    const nv = [etat.symbole, etat.tf, b.length, d.t, d.c, jour.decal,
-      localStorage.getItem('smcZones'), localStorage.getItem('smcStrat')].join('|');
-    if(nv !== cle){ cle = nv; passes = chercher(b); }
-    const zones = etat.zones, idees = etat.idees, vues = new Set(zones.map(meme));
-    etat.zones = zones.concat(passes.filter(z => !vues.has(meme(z))));
-    etat.idees = idees.concat(passes);
-    try{ avant(); } finally { etat.zones = zones; etat.idees = idees; }
+  /* ----- Côté administrateur ----- */
+  const menu = document.querySelector('[style*="width:75%"]');
+  if(!menu || moi() !== ADMIN) return;
+  const ouvrir = creer('button', '📣 Messages (administrateur)', 'display:block;width:100%;margin:8px 0;padding:12px;text-align:left', menu);
+  const zone = creer('div', '', 'display:none', menu);
+  const question = creer('textarea', '', champ, zone);
+  question.rows = 3; question.maxLength = 500; question.placeholder = 'Ton message';
+  const simple = document.createElement('input');
+  simple.type = 'checkbox'; simple.checked = true;
+  const lab = creer('label', ' Message simple (sans demande de note)', 'display:block;margin-top:8px', zone);
+  lab.prepend(simple);
+  const pour = creer('input', '', champ, zone);
+  pour.placeholder = 'Nom d’un utilisateur (vide = tous)';
+  const envoyerB = creer('button', '📨 Envoyer', 'width:100%;margin-top:8px', zone);
+  const suiviB = creer('button', '📊 Suivi des messages', 'width:100%;margin-top:8px', zone);
+  const voirB = creer('button', '📥 Voir les notes reçues', 'width:100%;margin-top:8px', zone);
+  const liste = creer('div', '', 'margin-top:8px;font-size:14px', zone);
+  ouvrir.onclick = () => { zone.style.display = zone.style.display === 'none' ? 'block' : 'none'; };
+
+  async function appel(chemin, corps){
+    let cle = lire('adm_cle');
+    if(!cle){ cle = (prompt('Clé administrateur') || '').trim(); if(!cle) throw new Error('Clé manquante'); ecrire('adm_cle', cle); }
+    const r = await fetch(URL_AVIS + chemin, { method:corps ? 'POST' : 'GET', cache:'no-store',
+      headers:{ 'Content-Type':'application/json', 'X-Admin':cle }, body:corps ? JSON.stringify(corps) : undefined });
+    const j = await r.json();
+    if(r.status === 401) ecrire('adm_cle', '');
+    if(!r.ok) throw new Error(j.erreur || 'Erreur');
+    return j;
+  }
+  const heure = ms => new Date(ms).toLocaleString('fr-FR', { day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit' });
+
+  envoyerB.onclick = async () => {
+    liste.textContent = 'Envoi...';
+    try{
+      await appel('/demande', { question:question.value.trim(), pour:pour.value.trim(), simple:simple.checked });
+      liste.textContent = '✔ Envoyé : le message est enregistré. Touche « Suivi » pour voir qui l’a reçu et lu.';
+      question.value = '';
+    }catch(e){ liste.textContent = '⚠️ ' + e.message; }
   };
-  dessiner();
+
+  suiviB.onclick = async () => {
+    liste.textContent = 'Chargement...';
+    try{
+      const a = await appel('/suivi');
+      liste.textContent = a.length ? '' : 'Aucun message envoyé pour le moment.';
+      a.forEach(m => {
+        const c = creer('div', '', 'border-top:1px solid #2c3a5e;padding:8px 0;overflow-wrap:anywhere', liste);
+        creer('div', (m.simple ? '💬 ' : '⭐ ') + (m.question || 'Demande d’avis') + '\n' + heure(m.date) + ' · pour : ' + (m.pour || 'tous') + ' · ✔ envoyé', 'white-space:pre-wrap;font-weight:700', c);
+        if(m.pour && !m.etats.some(e => e.nom === m.pour)) creer('div', '⏳ ' + m.pour + ' : pas encore reçu', 'margin-top:4px', c);
+        m.etats.forEach(e => creer('div', (e.lu ? '✅ ' : '👁 ') + e.nom + (e.lu ? ' : lu à ' + heure(e.lu) : ' : reçu à ' + heure(e.recu) + ', pas encore lu'), 'margin-top:4px', c));
+        if(!m.pour) creer('div', m.etats.length + ' personne(s) l’ont reçu', 'margin-top:4px;opacity:.7', c);
+      });
+    }catch(e){ liste.textContent = '⚠️ ' + e.message; }
+  };
+
+  voirB.onclick = async () => {
+    liste.textContent = 'Chargement...';
+    try{
+      const a = await appel('/avis');
+      liste.textContent = a.length ? a.length + ' note(s), moyenne ' + (a.reduce((s,x) => s + x.note, 0)/a.length).toFixed(1) + '/5' : 'Aucune note pour le moment.';
+      a.forEach(x => {
+        const c = creer('div', '', 'border-top:1px solid #2c3a5e;padding:8px 0;white-space:pre-wrap;overflow-wrap:anywhere', liste);
+        c.textContent = x.nom + ' ' + '★'.repeat(x.note) + '\n' + heure(x.date) + (x.texte ? '\n' + x.texte : '');
+      });
+    }catch(e){ liste.textContent = '⚠️ ' + e.message; }
+  };
 })();
 </script>
 </body>
