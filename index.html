@@ -228,13 +228,20 @@ function dessiner(){
   (vue.zones === false ? [] : etat.zones).forEach(z => {
     const i0 = tous.findIndex(x => x.t >= z.t);
     if(i0 < 0 || i0 >= fin) return;
-        let i1 = tous.length-1;
+            let i1 = tous.length-1;
+    let touche = -1, conf = -1;
     for(let k=i0+2;k<tous.length;k++){
       const x = tous[k];
-      const touchee = x.l <= z.haut && x.h >= z.bas;
-      const cassee = z.sens>0 ? x.c < z.bas : x.c > z.haut;
-      if(touchee || cassee){ i1 = k; break; }
+      if(z.sens>0 ? x.c < z.bas : x.c > z.haut){ if(touche < 0) touche = k; break; }
+      if(touche < 0 && x.l <= z.haut && x.h >= z.bas) touche = k;
+      if(touche < 0) continue;
+      const p = tous.slice(Math.max(0,k-3), k);
+      const ok = z.sens>0 ? x.c > x.o && x.c > Math.max(...p.map(q => q.h))
+                          : x.c < x.o && x.c < Math.min(...p.map(q => q.l));
+      if(ok){ conf = k; break; }
     }
+    if(conf >= 0) i1 = conf;
+    else if(touche >= 0) i1 = touche;
     if(i1 < debut) return;
     const xa = Math.max(marge, px(i0)-pas/2), xb = Math.min(W, px(Math.min(i1,fin-1))+pas/2);
     cx.fillStyle = z.type==='BPR' ? 'rgba(245,197,66,0.35)' : z.type==='OB' ? (z.sens>0 ? 'rgba(46,204,113,0.3)' : 'rgba(255,92,92,0.3)') : (z.sens>0 ? 'rgba(77,163,255,0.3)' : 'rgba(255,140,90,0.3)');
