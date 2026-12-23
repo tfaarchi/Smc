@@ -228,20 +228,10 @@ function dessiner(){
   (vue.zones === false ? [] : etat.zones).forEach(z => {
     const i0 = tous.findIndex(x => x.t >= z.t);
     if(i0 < 0 || i0 >= fin) return;
-                let i1 = tous.length-1;
-    let touche = -1, conf = -1;
+    let i1 = tous.length-1;
     for(let k=i0+2;k<tous.length;k++){
-      const x = tous[k];
-      if(z.sens>0 ? x.c < z.bas : x.c > z.haut){ if(touche < 0) touche = k; break; }
-      if(touche < 0 && x.l <= z.haut && x.h >= z.bas) touche = k;
-      if(touche < 0) continue;
-      const p = tous.slice(Math.max(0,k-3), k);
-      const ok = z.sens>0 ? x.c > x.o && x.c > Math.max(...p.map(q => q.h))
-                          : x.c < x.o && x.c < Math.min(...p.map(q => q.l));
-      if(ok){ conf = k; break; }
+      if((z.sens>0 && tous[k].c < z.bas) || (z.sens<0 && tous[k].c > z.haut)){ i1 = k; break; }
     }
-    if(conf >= 0) i1 = conf;
-    else if(touche >= 0) i1 = touche;
     if(i1 < debut) return;
     const xa = Math.max(marge, px(i0)-pas/2), xb = Math.min(W, px(Math.min(i1,fin-1))+pas/2);
     cx.fillStyle = z.type==='BPR' ? 'rgba(245,197,66,0.35)' : z.type==='OB' ? (z.sens>0 ? 'rgba(46,204,113,0.3)' : 'rgba(255,92,92,0.3)') : (z.sens>0 ? 'rgba(77,163,255,0.3)' : 'rgba(255,140,90,0.3)');
@@ -2409,20 +2399,10 @@ window.addEventListener('resize', dessiner);
         for(let k = z.i + 2; k < b.length; k++){
           const casse = z.sens > 0 ? b[k].c < z.bas : b[k].c > z.haut;
           if(!casse) continue;
-                    let fin = b.length - 1;
-          let touche = -1, conf = -1;
+          let fin = b.length - 1;
           for(let m = k + 1; m < b.length; m++){
-            const x = b[m];
-            if(z.sens > 0 ? x.c > z.haut : x.c < z.bas){ if(touche < 0) touche = m; break; }
-            if(touche < 0 && x.l <= z.haut && x.h >= z.bas) touche = m;
-            if(touche < 0) continue;
-            const p = b.slice(Math.max(0,m-3), m);
-            const ok = z.sens > 0 ? x.c < x.o && x.c < Math.min(...p.map(q => q.l))
-                                  : x.c > x.o && x.c > Math.max(...p.map(q => q.h));
-            if(ok){ conf = m; break; }
+            if(z.sens > 0 ? b[m].c > z.haut : b[m].c < z.bas){ fin = m; break; }
           }
-          if(conf >= 0) fin = conf;
-          else if(touche >= 0) fin = touche;
           const bas = z.sens > 0;
           cx.fillStyle = bas ? 'rgba(255,92,92,0.28)' : 'rgba(46,204,113,0.28)';
           cx.fillRect(X(k), Y(z.haut), Math.max(4, X(fin) - X(k)), Math.max(2, Y(z.bas) - Y(z.haut)));
@@ -2431,6 +2411,9 @@ window.addEventListener('resize', dessiner);
         }
       });
     };
+    if(cfg.brk) inverse(detecterOB(b), 'BRK');
+    if(cfg.ifvg) inverse(detecterFVG(b), 'IFVG');
+
     /* EQH / EQL */
     if(cfg.eq){
       ['H','L'].forEach(tp => {
@@ -4211,59 +4194,34 @@ window.addEventListener('resize', dessiner);
   ov.style.cssText = 'position:absolute;left:0;top:0;pointer-events:none;z-index:2';
   cv.parentNode.appendChild(ov);
   const effacer = () => { ov.width = ov.width; };
-  let repere = null;
-
-  function tracerCroix(){
-    effacer();
-    const b = etat.bougies;
-    if(!repere || repere.sym !== etat.symbole || b.length < 5) return;
-    const r = cv.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
-    ov.style.width = r.width + 'px'; ov.style.height = r.height + 'px';
-    ov.width = Math.round(r.width*dpr); ov.height = Math.round(r.height*dpr);
-    const g = geo(), c = ov.getContext('2d');
-    let i = b.length - 1;
-    while(i > 0 && b[i].t > repere.t) i--;
-    const xs = g.marge + (i - g.debut + 0.5)*g.pas;
-    const y = g.H - (repere.p - g.min)/(g.max - g.min)*g.H;
-    const vx = xs >= g.marge && xs <= g.W - 66, vy = y >= 0 && y <= g.H;
-    c.setTransform(dpr,0,0,dpr,0,0);
-    c.strokeStyle = 'rgba(143,160,196,0.8)'; c.setLineDash([4,4]);
-    c.beginPath();
-    if(vx){ c.moveTo(xs, 0); c.lineTo(xs, g.H); }
-    if(vy){ c.moveTo(g.marge, y); c.lineTo(g.W - 66, y); }
-    c.stroke(); c.setLineDash([]);
-    c.font = 'bold 11px sans-serif';
-    if(vy){
-      c.fillStyle = '#2c3a5e'; c.fillRect(g.W - 66, y - 9, 66, 18);
-      c.fillStyle = '#fff'; c.fillText(fmt(repere.p), g.W - 62, y + 4);
-    }
-    if(vx){
-      const txt = hh(b[i].t), w = c.measureText(txt).width + 10;
-      const gx = Math.max(g.marge, Math.min(g.W - 66 - w, xs - w/2));
-      c.fillStyle = '#2c3a5e'; c.fillRect(gx, g.H - 18, w, 18);
-      c.fillStyle = '#fff'; c.fillText(txt, gx + 5, g.H - 5);
-    }
-  }
 
   function croix(e){
     const b = etat.bougies;
     if(b.length < 5) return;
-    const r = cv.getBoundingClientRect(), g = geo();
-    const x = e.clientX - r.left, y = e.clientY - r.top;
-    if(x < g.marge || x > g.W - 66 || y < 0 || y > g.H) repere = null;
-    else {
-      const i = Math.max(0, Math.min(b.length-1, Math.round((x - g.marge)/g.pas - 0.5 + g.debut)));
-      repere = { sym:etat.symbole, t:b[i].t, p:g.min + (g.H - y)/g.H*(g.max - g.min) };
-    }
-    tracerCroix();
+    const r = cv.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+    ov.style.width = r.width + 'px'; ov.style.height = r.height + 'px';
+    ov.width = Math.round(r.width*dpr); ov.height = Math.round(r.height*dpr);
+    const g = geo(), x = e.clientX - r.left, y = e.clientY - r.top;
+    if(x < g.marge || x > g.W - 66 || y < 0 || y > g.H) return;
+    const c = ov.getContext('2d');
+    c.setTransform(dpr,0,0,dpr,0,0);
+    const i = Math.max(0, Math.min(b.length-1, Math.round((x - g.marge)/g.pas - 0.5 + g.debut)));
+    const xs = g.marge + (i - g.debut + 0.5)*g.pas;
+    c.strokeStyle = 'rgba(143,160,196,0.8)'; c.lineWidth = 1; c.setLineDash([4,4]);
+    c.beginPath(); c.moveTo(xs, 0); c.lineTo(xs, g.H); c.moveTo(g.marge, y); c.lineTo(g.W - 66, y); c.stroke();
+    c.setLineDash([]);
+    c.font = 'bold 11px sans-serif';
+    const prix = g.min + (g.H - y)/g.H*(g.max - g.min);
+    c.fillStyle = '#2c3a5e'; c.fillRect(g.W - 66, y - 9, 66, 18);
+    c.fillStyle = '#fff'; c.fillText(fmt(prix), g.W - 62, y + 4);
+    const txt = hh(b[i].t), w = c.measureText(txt).width + 10;
+    const gx = Math.max(g.marge, Math.min(g.W - 66 - w, xs - w/2));
+    c.fillStyle = '#2c3a5e'; c.fillRect(gx, g.H - 18, w, 18);
+    c.fillStyle = '#fff'; c.fillText(txt, gx + 5, g.H - 5);
   }
   cv.addEventListener('mousemove', croix);
-  cv.addEventListener('pointerleave', e => {
-    if(e.pointerType === 'mouse'){ repere = null; effacer(); }
-  });
+  cv.addEventListener('mouseleave', effacer);
 
-  const avantCroix = dessiner;
-  dessiner = function(){ avantCroix(); tracerCroix(); };
   /* Glisser : en plus du déplacement horizontal, déplacement vertical */
   let libre = false, glisse = false, yPrec = 0;
   window.addEventListener('touchstart', e => { if(!e.isTrusted) libre = false; }, { capture:true, passive:true });
@@ -4700,7 +4658,7 @@ async function actualiser(){
 }
   /* ===== Étape 3 : idées séparées par stratégie ===== */
 (function(){
-  const NOMS = { OB:'Order Block', FVG:'FVG', BPR:'BPR', BRK:'Breaker', IFVG:'IFVG' };
+  const NOMS = { OB:'Order Block', FVG:'FVG', BPR:'BPR' };
   let choix = 'OB';
   try{ choix = localStorage.getItem('smcVue') || 'OB'; }catch(e){}
 
@@ -4750,31 +4708,6 @@ async function actualiser(){
 
   const avant = afficherIdees;
   afficherIdees = function(){ avant(); montrer(); };
-  actualiser();
-})();
-  /* ===== Breaker et IFVG : confirmations et alarmes ===== */
-(function(){
-  const inverser = (liste, type, b) => liste.slice(-40).flatMap(z => {
-    for(let k=z.i+2;k<b.length;k++){
-      if(z.sens>0 ? b[k].c < z.bas : b[k].c > z.haut)
-        return [{ type, sens:-z.sens, haut:z.haut, bas:z.bas, i:k-1, t:b[k-1].t }];
-    }
-    return [];
-  });
-  const avant = construireIdees;
-  construireIdees = function(zones, prix, fibo){
-    let cfg = {};
-    try{ cfg = JSON.parse(localStorage.getItem('smcStrat')) || {}; }catch(e){}
-    const b = etat.bougies;
-    [['brk','BRK',detecterOB], ['ifvg','IFVG',detecterFVG]].forEach(([cle,type,detecter]) => {
-      if(!cfg[cle]) return;
-      const nv = inverser(detecter(b), type, b)
-        .filter(z => estIntacte(z, b) && (etat.tf > 60 || memeJour(z.t)))
-        .sort((x,y) => x.i - y.i).slice(-5);
-      zones.push(...nv);
-    });
-    return avant(zones, prix, fibo);
-  };
   actualiser();
 })();
 </script>
