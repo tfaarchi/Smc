@@ -228,7 +228,7 @@ function dessiner(){
   (vue.zones === false ? [] : etat.zones).forEach(z => {
     const i0 = tous.findIndex(x => x.t >= z.t);
     if(i0 < 0 || i0 >= fin) return;
-            let i1 = tous.length-1;
+                let i1 = tous.length-1;
     let touche = -1, conf = -1;
     for(let k=i0+2;k<tous.length;k++){
       const x = tous[k];
