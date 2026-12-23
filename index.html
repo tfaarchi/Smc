@@ -1071,7 +1071,7 @@ setInterval(async () => {
         if(ok && Math.abs(x.c - z.stop) > 0){
           const cle = k + '|' + z.sens;
           if(!marques.has(cle)) marques.set(cle, { k, achat, types:new Set() });
-          marques.get(cle).types.add(z.type);
+          marques.get(cle).types.add(z.type + ' de ' + hc(z.t));
           break;
         }
       }
@@ -3492,24 +3492,21 @@ window.addEventListener('resize', dessiner);
   }, 20000);
   afficherScan();
 })();
-  /* ===== AJOUT : confirmation des idées en M15 ===== */
+    /* ===== Étape 2 : chaque carte dit de quelle zone il s'agit ===== */
 (function(){
-  const c15 = {}, vu = {};
-  async function maj(){
-    const sym = etat.symbole;
-    try{ c15[sym] = await chargerBougies(sym, 15); }catch(e){ return; }
-    const d = c15[sym][c15[sym].length-1], sig = d.t + '|' + d.c;
-    if(vu[sym] !== sig){ vu[sym] = sig; if(sym === etat.symbole) afficherIdees(); }
-  }
+  const NOMS = {1:'M1',3:'M3',5:'M5',15:'M15',30:'M30',60:'H1',120:'H2',240:'H4',360:'H6',480:'H8',720:'H12',1440:'D1',4320:'D3',10080:'W1',43200:'MN'};
   const avant = afficherIdees;
   afficherIdees = function(){
-    const b = c15[etat.symbole], vrai = etat.bougies;
-    if(b && b.length > 5) etat.bougies = b;
-    try{ avant(); }finally{ etat.bougies = vrai; }
+    avant();
+    $('idees').querySelectorAll('.idee').forEach((el,i) => {
+      const z = etat.idees[i]; if(!z) return;
+      const d = document.createElement('div');
+      d.style.fontWeight = '700';
+      d.textContent = '📌 ' + z.type + ' ' + NOMS[etat.tf] + ' formé le ' + hc(z.t);
+      el.prepend(d);
+    });
   };
-  setInterval(maj, 20000);
-  setTimeout(maj, 25000);
-  $('symbole').addEventListener('change', () => setTimeout(maj, 500));
+  if(etat.idees.length) afficherIdees();
 })();
   /* ===== AJOUT : Fenêtre flottante du scan ===== */
 (function(){
