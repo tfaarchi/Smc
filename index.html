@@ -1426,7 +1426,7 @@ async function chargerBougies(symbole, tf){
     zones = zones.filter(z => memeJour(z.t));
     zones = zones.filter(z => filtre.type === 'TOUT' || z.type === filtre.type);
     etat.bougies = (etat.tf === 60) ? h1 : await chargerBougies(etat.symbole, etat.tf);
-    etat.zones = zones.slice(-8);
+    etat.zones = ['FVG','OB','BPR'].flatMap(k => zones.filter(z => z.type === k).slice(-5));
     const prix = etat.bougies[etat.bougies.length-1].c;
     etat.fibo = calculerFibo(bougies);
     etat.idees = construireIdees(etat.zones, prix, etat.fibo);
@@ -4656,6 +4656,60 @@ async function actualiser(){
     if(!perime()) $('idees').innerHTML = '<span class="petit">' + t('err') + ' : ' + e.message + '</span>';
   }
 }
+  /* ===== Étape 3 : idées séparées par stratégie ===== */
+(function(){
+  const NOMS = { OB:'Order Block', FVG:'FVG', BPR:'BPR' };
+  let choix = 'OB';
+  try{ choix = localStorage.getItem('smcVue') || 'OB'; }catch(e){}
+
+  const barre = document.createElement('div');
+  barre.className = 'rangee';
+  $('idees').insertAdjacentElement('beforebegin', barre);
+
+  const cochees = () => {
+    let a = {};
+    try{ a = JSON.parse(localStorage.getItem('smcZones')) || {}; }catch(e){}
+    return Object.keys(NOMS).filter(k => a[k] !== false);
+  };
+
+  const idAvant = construireIdees;
+  construireIdees = function(zones, prix, fibo){
+    return Object.keys(NOMS).flatMap(k => idAvant(zones.filter(z => z.type === k), prix, fibo));
+  };
+
+  function montrer(){
+    const types = cochees();
+    if(!types.includes(choix)) choix = types[0];
+    barre.innerHTML = '';
+    types.forEach(k => {
+      const b = document.createElement('button');
+      b.textContent = 'Idées ' + NOMS[k] + ' (' + etat.idees.filter(z => z.type === k).length + ')';
+      b.classList.toggle('actif', k === choix);
+      b.onclick = () => {
+        choix = k;
+        try{ localStorage.setItem('smcVue', k); }catch(e){}
+        montrer();
+      };
+      barre.appendChild(b);
+    });
+    let vues = 0;
+    $('idees').querySelectorAll('.idee').forEach((carte,i) => {
+      const ok = !!etat.idees[i] && etat.idees[i].type === choix;
+      carte.style.display = ok ? '' : 'none';
+      if(ok) vues++;
+    });
+    if(!vues && etat.idees.length && choix){
+      const note = document.createElement('div');
+      note.className = 'petit';
+      note.textContent = 'Aucune idée ' + NOMS[choix] + ' pour le moment.';
+      barre.appendChild(note);
+    }
+  }
+
+  const avant = afficherIdees;
+  afficherIdees = function(){ avant(); montrer(); };
+  actualiser();
+})();
 </script>
 </body>
 </html>
