@@ -4887,6 +4887,37 @@ async function actualiser(){
     }catch(e){ liste.textContent = '⚠️ ' + e.message; }
   };
 })();
+  /* ===== Garder toutes les zones et confirmations de la journée ===== */
+(function(){
+  let cle = '', passes = [];
+
+  function chercher(b){
+    let actif = {};
+    try{ actif = JSON.parse(localStorage.getItem('smcZones')) || {}; }catch(e){}
+    const duJour = x => etat.tf > 60 || memeJour(b[x.i].t);
+    const fvg = detecterFVG(b).filter(duJour);
+    const ob = detecterOB(b).filter(duJour);
+    return fvg.concat(ob, detecterBPR(fvg))
+      .filter(x => actif[x.type] !== false)
+      .map(x => ({ ...x, t:b[x.i].t, stop: x.sens>0 ? x.bas : x.haut }));
+  }
+
+  const meme = z => [z.type, z.sens, z.haut, z.bas, z.t].join('|');
+  const avant = dessiner;
+  dessiner = function(){
+    const b = etat.bougies;
+    if(b.length < 5) return avant();
+    const d = b[b.length-1];
+    const nv = [etat.symbole, etat.tf, b.length, d.t, jour.decal,
+      localStorage.getItem('smcZones')].join('|');
+    if(nv !== cle){ cle = nv; passes = chercher(b); }
+    const zones = etat.zones, idees = etat.idees, vues = new Set(zones.map(meme));
+    etat.zones = zones.concat(passes.filter(z => !vues.has(meme(z))));
+    etat.idees = idees.concat(passes);
+    try{ avant(); } finally { etat.zones = zones; etat.idees = idees; }
+  };
+  dessiner();
+})();
 </script>
 </body>
 </html>
