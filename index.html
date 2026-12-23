@@ -228,9 +228,12 @@ function dessiner(){
   (vue.zones === false ? [] : etat.zones).forEach(z => {
     const i0 = tous.findIndex(x => x.t >= z.t);
     if(i0 < 0 || i0 >= fin) return;
-    let i1 = tous.length-1;
+        let i1 = tous.length-1;
     for(let k=i0+2;k<tous.length;k++){
-      if((z.sens>0 && tous[k].c < z.bas) || (z.sens<0 && tous[k].c > z.haut)){ i1 = k; break; }
+      const x = tous[k];
+      const touchee = x.l <= z.haut && x.h >= z.bas;
+      const cassee = z.sens>0 ? x.c < z.bas : x.c > z.haut;
+      if(touchee || cassee){ i1 = k; break; }
     }
     if(i1 < debut) return;
     const xa = Math.max(marge, px(i0)-pas/2), xb = Math.min(W, px(Math.min(i1,fin-1))+pas/2);
