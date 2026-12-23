@@ -228,7 +228,7 @@ function dessiner(){
   (vue.zones === false ? [] : etat.zones).forEach(z => {
     const i0 = tous.findIndex(x => x.t >= z.t);
     if(i0 < 0 || i0 >= fin) return;
-        let i1 = tous.length-1;
+                let i1 = tous.length-1;
     let touche = -1, conf = -1;
     for(let k=i0+2;k<tous.length;k++){
       const x = tous[k];
@@ -2409,10 +2409,20 @@ window.addEventListener('resize', dessiner);
         for(let k = z.i + 2; k < b.length; k++){
           const casse = z.sens > 0 ? b[k].c < z.bas : b[k].c > z.haut;
           if(!casse) continue;
-          let fin = b.length - 1;
+                    let fin = b.length - 1;
+          let touche = -1, conf = -1;
           for(let m = k + 1; m < b.length; m++){
-            if(z.sens > 0 ? b[m].c > z.haut : b[m].c < z.bas){ fin = m; break; }
+            const x = b[m];
+            if(z.sens > 0 ? x.c > z.haut : x.c < z.bas){ if(touche < 0) touche = m; break; }
+            if(touche < 0 && x.l <= z.haut && x.h >= z.bas) touche = m;
+            if(touche < 0) continue;
+            const p = b.slice(Math.max(0,m-3), m);
+            const ok = z.sens > 0 ? x.c < x.o && x.c < Math.min(...p.map(q => q.l))
+                                  : x.c > x.o && x.c > Math.max(...p.map(q => q.h));
+            if(ok){ conf = m; break; }
           }
+          if(conf >= 0) fin = conf;
+          else if(touche >= 0) fin = touche;
           const bas = z.sens > 0;
           cx.fillStyle = bas ? 'rgba(255,92,92,0.28)' : 'rgba(46,204,113,0.28)';
           cx.fillRect(X(k), Y(z.haut), Math.max(4, X(fin) - X(k)), Math.max(2, Y(z.bas) - Y(z.haut)));
@@ -2421,9 +2431,6 @@ window.addEventListener('resize', dessiner);
         }
       });
     };
-    if(cfg.brk) inverse(detecterOB(b), 'BRK');
-    if(cfg.ifvg) inverse(detecterFVG(b), 'IFVG');
-
     /* EQH / EQL */
     if(cfg.eq){
       ['H','L'].forEach(tp => {
@@ -4204,7 +4211,7 @@ window.addEventListener('resize', dessiner);
   ov.style.cssText = 'position:absolute;left:0;top:0;pointer-events:none;z-index:2';
   cv.parentNode.appendChild(ov);
   const effacer = () => { ov.width = ov.width; };
-    let repere = null;
+  let repere = null;
 
   function tracerCroix(){
     effacer();
@@ -4693,7 +4700,7 @@ async function actualiser(){
 }
   /* ===== Étape 3 : idées séparées par stratégie ===== */
 (function(){
-  const NOMS = { OB:'Order Block', FVG:'FVG', BPR:'BPR' };
+  const NOMS = { OB:'Order Block', FVG:'FVG', BPR:'BPR', BRK:'Breaker', IFVG:'IFVG' };
   let choix = 'OB';
   try{ choix = localStorage.getItem('smcVue') || 'OB'; }catch(e){}
 
@@ -4744,6 +4751,84 @@ async function actualiser(){
   const avant = afficherIdees;
   afficherIdees = function(){ avant(); montrer(); };
   actualiser();
+})();
+  /* ===== Breaker et IFVG : confirmations et alarmes ===== */
+(function(){
+  const inverser = (liste, type, b) => liste.slice(-40).flatMap(z => {
+    for(let k=z.i+2;k<b.length;k++){
+      if(z.sens>0 ? b[k].c < z.bas : b[k].c > z.haut)
+        return [{ type, sens:-z.sens, haut:z.haut, bas:z.bas, i:k-1, t:b[k-1].t }];
+    }
+    return [];
+  });
+  const avant = construireIdees;
+  construireIdees = function(zones, prix, fibo){
+    let cfg = {};
+    try{ cfg = JSON.parse(localStorage.getItem('smcStrat')) || {}; }catch(e){}
+    const b = etat.bougies;
+    [['brk','BRK',detecterOB], ['ifvg','IFVG',detecterFVG]].forEach(([cle,type,detecter]) => {
+      if(!cfg[cle]) return;
+      const nv = inverser(detecter(b), type, b)
+        .filter(z => estIntacte(z, b) && (etat.tf > 60 || memeJour(z.t)))
+        .sort((x,y) => x.i - y.i).slice(-5);
+      zones.push(...nv);
+    });
+    return avant(zones, prix, fibo);
+  };
+  actualiser();
+})();
+  /* ===== Historique des confirmations du jour ===== */
+(function(){
+  let cle = '', passes = [];
+  const lire = k => { try{ return JSON.parse(localStorage.getItem(k)) || {}; }catch(e){ return {}; } };
+
+  function confirmee(z, b){
+    const achat = z.sens > 0;
+    let touche = false;
+    for(let k=z.i+2;k<b.length;k++){
+      const x = b[k];
+      if(achat ? x.c < z.bas : x.c > z.haut) return false;
+      if(x.l <= z.haut && x.h >= z.bas) touche = true;
+      if(!touche) continue;
+      const p = b.slice(Math.max(0,k-3), k);
+      if(achat ? x.c > x.o && x.c > Math.max(...p.map(q => q.h))
+               : x.c < x.o && x.c < Math.min(...p.map(q => q.l))) return true;
+    }
+    return false;
+  }
+
+  function chercher(b){
+    const actif = lire('smcZones'), st = lire('smcStrat');
+    const fvg = detecterFVG(b), ob = detecterOB(b);
+    const z = fvg.concat(ob, detecterBPR(fvg)).filter(x => actif[x.type] !== false);
+    const inverser = (liste, type) => liste.forEach(s => {
+      for(let k=s.i+2;k<b.length;k++){
+        if(s.sens>0 ? b[k].c < s.bas : b[k].c > s.haut){
+          z.push({ type, sens:-s.sens, haut:s.haut, bas:s.bas, i:k-1 }); break;
+        }
+      }
+    });
+    if(st.brk) inverser(ob, 'BRK');
+    if(st.ifvg) inverser(fvg, 'IFVG');
+    return z.map(x => ({ ...x, t:b[x.i].t, stop: x.sens>0 ? x.bas : x.haut }))
+      .filter(x => etat.tf > 60 || memeJour(x.t));
+  }
+
+  const meme = z => [z.type, z.sens, z.haut, z.bas, z.t].join('|');
+  const avant = dessiner;
+  dessiner = function(){
+    const b = etat.bougies;
+    if(b.length < 5) return avant();
+    const d = b[b.length-1];
+    const nv = [etat.symbole, etat.tf, b.length, d.t, d.c, jour.decal,
+      localStorage.getItem('smcZones'), localStorage.getItem('smcStrat')].join('|');
+    if(nv !== cle){ cle = nv; passes = chercher(b); }
+    const zones = etat.zones, idees = etat.idees, vues = new Set(zones.map(meme));
+    etat.zones = zones.concat(passes.filter(z => !vues.has(meme(z))));
+    etat.idees = idees.concat(passes);
+    try{ avant(); } finally { etat.zones = zones; etat.idees = idees; }
+  };
+  dessiner();
 })();
 </script>
 </body>
