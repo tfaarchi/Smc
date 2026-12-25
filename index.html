@@ -1602,11 +1602,11 @@ window.addEventListener('resize', dessiner);
 /* ===== Marché fermé = graphique figé ===== */
 (function(){
   const FERMABLE = ['XAUUSD','XAUTUSD','EURUSD','GBPUSD','AUDUSD'];
-  const ny = new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',weekday:'short',hour:'numeric',hour12:false});
+  const ny = new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',weekday:'short',month:'numeric',day:'numeric',hour:'numeric',hour12:false});
   function ferme(ms){
     const p = {};
     ny.formatToParts(new Date(ms)).forEach(x => { p[x.type] = x.value; });
-    const h = (+p.hour) % 24, j = p.weekday;
+    const h = (+p.hour) % 24, j = p.weekday; if((+p.month === 12 && +p.day === 25) || (+p.month === 1 && +p.day === 1)) return true;
     return j === 'Sat' || (j === 'Fri' && h >= 17) || (j === 'Sun' && h < 17);
   }
   window.marcheFerme = sym => FERMABLE.includes(sym) && ferme(Date.now());
