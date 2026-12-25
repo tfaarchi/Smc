@@ -79,8 +79,7 @@ button.actif{background:var(--bleu);color:#04121f;font-weight:600}
   <button id="zoff" data-i="zoff"></button><button id="zon" class="actif" data-i="zon"></button>
 </div>
 <div class="rangee barre">
-  <button id="pp" data-i="pp"></button><button id="pm" data-i="pm"></button><button id="ph" data-i="ph"></button>
-  <button id="pb" data-i="pb"></button><button id="pa" data-i="pa"></button>
+  <button id="pp" data-i="pp"></button><button id="pm" data-i="pm"></button>
 </div>
 <div class="carte"><h3 data-i="ti"></h3><div id="idees"></div></div>
 <div class="carte">
@@ -1562,9 +1561,6 @@ $('zr').onclick = () => { vue.decal = -Math.round(vue.nb*0.25); dessiner(); };
 $('zon').onclick = () => { vue.zones = true; $('zoff').classList.remove('actif'); $('zon').classList.add('actif'); dessiner(); };
 $('pp').onclick = () => { vue.vz = Math.min(8, vue.vz*1.4); dessiner(); };
 $('pm').onclick = () => { vue.vz = Math.max(0.3, vue.vz/1.4); dessiner(); };
-$('ph').onclick = () => { vue.vo += 0.15; dessiner(); };
-$('pb').onclick = () => { vue.vo -= 0.15; dessiner(); };
-$('pa').onclick = () => { vue.vz = 1; vue.vo = 0; dessiner(); };
 $('capital').oninput = calculerRisque;
 $('risque').oninput = calculerRisque;
 window.addEventListener('resize', dessiner);
