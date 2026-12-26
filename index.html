@@ -5442,6 +5442,15 @@ function smcStructure(b){
     dessiner();
   };
 })();
+    /* ===== TradingView dans la barre du haut ===== */
+(function(){
+  const b = [...document.querySelectorAll('button')].find(x => x.textContent === '📈 TradingView');
+  if(!b) return;
+  const ancienne = b.parentNode;
+  b.style.flex = 'none';
+  $('zon').parentNode.prepend(b);
+  ancienne.remove();
+})();
 </script>
 </body>
 </html>
