@@ -4643,7 +4643,7 @@ async function actualiser(){
     let zones = detecterFVG(bougies).concat(detecterOB(bougies));
     zones = zones.concat(detecterBPR(zones.filter(z => z.type === 'FVG')));
     zones = zones.filter(z => estIntacte(z, bougies)).map(z => ({ ...z, t: bougies[z.i].t }));
-    zones = zones.filter(z => tf > 60 || memeJour(z.t));
+    zones = zones.filter(z => tf > 60 || z.type === 'OB' || memeJour(z.t));
     zones = zones.filter(z => filtre.type === 'TOUT' || z.type === filtre.type);
     etat.bougies = bougies.slice();
 etat.zones = ['FVG','OB','BPR'].flatMap(k => zones.filter(z => z.type === k).slice(-8));
