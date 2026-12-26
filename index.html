@@ -5532,6 +5532,16 @@ function smcStructure(b){
   b.style.flex = 'none';
   $('zon').parentNode.prepend(b);
 })();
+    /* ===== Roulette de la souris sur les barres horizontales ===== */
+window.addEventListener('wheel', e => {
+  let el = e.target;
+  while(el && el !== document.body && !(el.style && el.style.overflowX === 'auto' && el.scrollWidth > el.clientWidth))
+    el = el.parentElement;
+  if(!el || el === document.body) return;
+  e.preventDefault();
+  const d = e.deltaY || e.deltaX;
+  el.scrollLeft += e.deltaMode === 1 ? d*30 : d;
+}, { passive:false });
 </script>
 </body>
 </html>
