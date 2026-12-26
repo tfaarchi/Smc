@@ -226,7 +226,7 @@ function dessiner(){
   const max = centre+demi, min = centre-demi, marge = 52, pas = (W-marge-70)/vue.nb;
   const px = i => marge + (i-debut+0.5)*pas;
   const py = v => H - ((v-min)/(max-min))*H;
-  (vue.zones === false ? [] : etat.zones).forEach(z => {
+  (vue.zones === false ? [] : etat.zones.filter(z => smcVoirZone(z.sens))).forEach(z => {
     const i0 = tous.findIndex(x => x.t >= z.t);
     if(i0 < 0 || i0 >= fin) return;
         let i1 = tous.length-1;
@@ -5056,7 +5056,7 @@ if(chemin && Math.abs(b[k-1].c - b[s0-1].c)/chemin < 0.3) return;
     const g = geo(), X = i => g.marge + (i - g.debut)*g.pas, Y = p => g.H - (p - g.min)/(g.max - g.min)*g.H;
     cx.save(); cx.beginPath(); cx.rect(g.marge, 0, g.W - 66 - g.marge, g.H); cx.clip();
     cx.font = 'bold 10px sans-serif';
-    liste.filter(z => !z.inval).slice(-6).forEach(z => {
+    liste.filter(z => !z.inval && smcVoirZone(z.sens)).slice(-6).forEach(z => {
       const x = X(z.i), w = Math.max(4, X(z.conf >= 0 ? z.conf + 1 : b.length) - x);
       const rect = (h, l, col) => { cx.fillStyle = col; cx.fillRect(x, Y(h), w, Math.max(2, Y(l) - Y(h))); };
       rect(z.haut, z.bas, z.sens > 0 ? 'rgba(22,160,100,0.3)' : 'rgba(225,70,70,0.3)');
