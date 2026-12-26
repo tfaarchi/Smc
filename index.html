@@ -5722,6 +5722,108 @@ function smcVoirZone(sens){
   document.addEventListener('keydown', suivre);
 })();
 
+  OBR.deplacement = false;
+actualiser();
+  /* ===== OB : FVG entre la bougie 0 et la bougie 3 ===== */
+var OB_FVG_MIN = 0.25;  /* taille minimale : 25 % d'une bougie moyenne */
+(function(){
+   /* le FVG est contrôlé uniquement ici */
+  const base = detecterOB;
+
+  detecterOB = function(b){
+    return base(b).filter(z => {
+      const avant = b.slice(Math.max(0, z.i - 20), z.i + 1);
+      const moy = avant.reduce((s,x) => s + x.h - x.l, 0) / avant.length;
+
+      /* départ 0 : bougies 0-2 ; départ 1 : bougies 1-3 */
+      for(let depart = 0; depart <= 1; depart++){
+        const premiere = z.i + depart, troisieme = premiere + 2;
+        if(troisieme >= b.length - 1) break;   /* attend la clôture */
+
+        const a = b[premiere], c = b[troisieme];
+        const ecart = z.sens > 0 ? c.l - a.h : a.l - c.h;
+        if(ecart <= 0 || ecart < OB_FVG_MIN * moy) continue;
+
+        /* l'OB n'est connu qu'une fois le FVG formé */
+        z.pret = Math.max(z.pret, troisieme);
+        z.touche = -1;
+        for(let n = z.pret + 1; n < b.length; n++){
+          if(z.sens > 0 ? b[n].l <= z.haut : b[n].h >= z.bas){ z.touche = n; break; }
+        }
+        return true;
+      }
+      return false;
+    });
+  };
+  actualiser();
+})();
+  /* ===== OB des grandes unités sur les petites ===== */
+(function(){
+  const UNITES = [60, 30, 15];   /* ajoute 240 pour voir aussi le H4 */
+  const NOMS = {15:'M15', 30:'M30', 60:'H1', 240:'H4'};
+  let sym = '', zones = [], occupe = false, vu = '', quand = 0;
+
+  async function charger(){
+    if(occupe || $('porte').style.display === 'flex') return;
+    occupe = true;
+    const s = etat.symbole, res = [];
+    for(const tf of UNITES){
+      try{
+        const b = await chargerBougies(s, tf);
+        detecterOB(b).forEach(z => {
+          const valide = estIntacte(z, b);
+          if(!valide && !memeJour(b[z.i].t)) return;
+          res.push({ tf, sens:z.sens, haut:z.haut, bas:z.bas, debut:b[z.i].t,
+            fin: !valide && z.touche >= 0 ? b[z.touche].t + tf*60000 : null });
+        });
+      }catch(e){}
+    }
+    sym = s; zones = res; occupe = false;
+    dessiner();
+  }
+
+  const avant = dessiner;
+  dessiner = function(){
+    avant();
+    const b = etat.bougies;
+    if(vue.zones === false || sym !== etat.symbole || b.length < 5) return;
+    let actif = {};
+    try{ actif = JSON.parse(localStorage.getItem('smcZones')) || {}; }catch(e){}
+    if(actif.OB === false) return;
+
+    const g = geo(), droite = g.W - 66;
+    const X = i => g.marge + (i - g.debut)*g.pas;
+    const Y = p => g.H - (p - g.min)/(g.max - g.min)*g.H;
+    cx.save();
+    cx.beginPath(); cx.rect(g.marge, 0, droite - g.marge, g.H); cx.clip();
+    cx.font = 'bold 10px sans-serif';
+    zones.filter(z => z.tf > etat.tf && smcVoirZone(z.sens)).forEach(z => {
+      const i0 = b.findIndex(x => x.t + etat.tf*60000 > z.debut);
+      if(i0 < 0) return;
+      const i1 = z.fin === null ? -1 : b.findIndex(x => x.t >= z.fin);
+      const x = Math.max(g.marge, X(i0)), xf = i1 < 0 ? droite : X(i1);
+      if(xf <= x) return;
+      const col = z.sens > 0 ? '46,204,113' : '255,92,92';
+      const h = Math.max(2, Y(z.bas) - Y(z.haut));
+      cx.fillStyle = 'rgba(' + col + ',0.12)';
+      cx.fillRect(x, Y(z.haut), xf - x, h);
+      cx.strokeStyle = 'rgb(' + col + ')';
+      cx.setLineDash([6,4]); cx.strokeRect(x, Y(z.haut), xf - x, h); cx.setLineDash([]);
+      cx.fillStyle = '#fff';
+      cx.fillText('OB ' + NOMS[z.tf] + (z.sens > 0 ? ' ↑' : ' ↓'),
+        x + 4 + UNITES.indexOf(z.tf)*55, Y(z.haut) + 11);
+    });
+    cx.restore();
+  };
+
+  setInterval(() => {
+    const cle = etat.symbole + '|' + etat.tf;
+    if(cle !== vu || Date.now() - quand > 15000){ vu = cle; quand = Date.now(); charger(); }
+  }, 1000);
+})();
+  /* ===== Retrouver les OB ===== */
+Object.assign(OBR, { deplacement:false, sweep:false, discount:false, tendance:false });
+actualiser();
 </script>
 </body>
 </html>
