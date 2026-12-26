@@ -5684,6 +5684,43 @@ function obConsomme(z, b, k){
   estIntacte = function(z, b){ return base(z, b) && !obConsomme(z, b, b.length - 1); };
   actualiser();
 })();
+  /* ===== Boutons Zones achat / Zones vente ===== */
+function smcVoirZone(sens){
+  try{ return localStorage.getItem(sens > 0 ? 'smcZoneA' : 'smcZoneV') !== '0'; }
+  catch(e){ return true; }
+}
+(function(){
+  Object.entries({
+    fr:['Zones achat','Zones vente'], en:['Buy zones','Sell zones'], es:['Zonas compra','Zonas venta'],
+    ar:['مناطق الشراء','مناطق البيع'], pt:['Zonas compra','Zonas venda'], zh:['买入区域','卖出区域'],
+    ru:['Зоны покупки','Зоны продажи'], de:['Kaufzonen','Verkaufszonen'], hi:['खरीद ज़ोन','बिक्री ज़ोन']
+  }).forEach(([l,v]) => { T[l].zonesA = v[0]; T[l].zonesV = v[1]; });
+
+  const creer = (cleTexte, cle, sens) => {
+    const b = document.createElement('button');
+    b.dataset.i = cleTexte;
+    b.textContent = t(cleTexte);
+    b.style.flex = 'none';
+    b.classList.toggle('actif', smcVoirZone(sens));
+    b.onclick = () => {
+      const on = !smcVoirZone(sens);
+      try{ localStorage.setItem(cle, on ? '1' : '0'); }catch(e){}
+      b.classList.toggle('actif', on);
+      dessiner();
+    };
+    return b;
+  };
+  const achat = creer('zonesA', 'smcZoneA', 1);
+  const vente = creer('zonesV', 'smcZoneV', -1);
+  $('zon').after(achat, vente);
+
+  /* Les boutons suivent "Zones" quand on agrandit ou réduit le graphique */
+  const suivre = () => setTimeout(() => {
+    if($('zon').nextElementSibling !== achat) $('zon').after(achat, vente);
+  }, 0);
+  document.addEventListener('click', suivre);
+  document.addEventListener('keydown', suivre);
+})();
 
 </script>
 </body>
