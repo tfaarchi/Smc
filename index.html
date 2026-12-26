@@ -3713,20 +3713,7 @@ window.addEventListener('resize', dessiner);
   const fvgValides = fvg.filter(x => x.fvgValide === true);
   z = z.concat(pd ? filtrePD(fvgValides, b) : fvgValides);
 }
-    if(strats.includes('OB')){
-      /* moyenne calculée uniquement sur les bougies passées */
-      let somme = 0; const corps = b.map(x => Math.abs(x.c - x.o));
-      for(let i = 0; i < b.length; i++){
-        const nb = Math.min(i, 100), moy = nb ? somme/nb : Infinity;
-        if(i >= 20 && corps[i] > 1.2*moy){
-          const p = b[i-1], h = b[i].c > b[i].o;
-          if(h && p.c < p.o) z.push({ type:'OB', sens:1, haut:p.h, bas:p.l, i:i-1 });
-          if(!h && p.c > p.o) z.push({ type:'OB', sens:-1, haut:p.h, bas:p.l, i:i-1 });
-        }
-        somme += corps[i];
-        if(i >= 100) somme -= corps[i-100];
-      }
-    }
+    if(strats.includes('OB')) z = z.concat(detecterOB(b));
     if(strats.includes('BPR')){
       for(let a = 0; a < fvg.length; a++) for(let d = a+1; d < fvg.length; d++){
         const A = fvg[a], B = fvg[d];
@@ -3765,9 +3752,10 @@ window.addEventListener('resize', dessiner);
       for(let n = Math.max(0, z.i-60); n <= z.i; n++){ hi = Math.max(hi, b[n].h); lo = Math.min(lo, b[n].l); }
       const marge = (hi - lo)*0.02, stop = achat ? z.bas - marge : z.haut + marge;
       let touche = false, tr = null;
-      for(let k = z.i+2; k < b.length; k++){
+      for(let k = (z.pret ?? z.i+1) + 1; k < b.length; k++){
         const x = b[k];
         if(!tr){
+          if(obConsomme(z, b, k)) return;
           if(achat ? x.c < z.bas : x.c > z.haut) return;
           if(x.l <= z.haut && x.h >= z.bas) touche = true;
           if(!touche) continue;
@@ -3829,7 +3817,7 @@ window.addEventListener('resize', dessiner);
       const s = z.sens > 0 ? 1 : -1, Hh = s > 0 ? H1 : H1s, M = s > 0 ? m5 : m5s;
       const Zn = s > 0 ? { haut:z.haut, bas:z.bas } : { haut:-z.bas, bas:-z.haut };
       let conf = -1, tInv = Infinity;
-      for(let k = z.i+2; k < Hh.length; k++){
+      for(let k = (z.pret ?? z.i+1) + 1; k < Hh.length; k++){ if(conf < 0 && obConsomme(z, H1, k)) break;
         const x = Hh[k], fin = x.t + 3600000;
         if(fin > dernier) break;
         if(x.c < Zn.bas){ tInv = fin; break; }
@@ -4658,7 +4646,7 @@ async function actualiser(){
     zones = zones.filter(z => tf > 60 || memeJour(z.t));
     zones = zones.filter(z => filtre.type === 'TOUT' || z.type === filtre.type);
     etat.bougies = bougies.slice();
-    etat.zones = zones.slice(-8);
+etat.zones = ['FVG','OB','BPR'].flatMap(k => zones.filter(z => z.type === k).slice(-8));
     const prix = bougies[bougies.length-1].c;
     etat.fibo = calculerFibo(bougies);
     etat.idees = construireIdees(etat.zones, prix, etat.fibo);
@@ -5542,6 +5530,161 @@ window.addEventListener('wheel', e => {
   const d = e.deltaY || e.deltaX;
   el.scrollLeft += e.deltaMode === 1 ? d*30 : d;
 }, { passive:false });
+    /* ===== Order Block strict : les 7 conditions SMC/ICT ===== */
+var OBR = {
+  n: 3,              /* bougies de chaque côté pour un vrai sommet/creux */
+  depart: 3,         /* le prix doit quitter la zone en 3 bougies max */
+  maxImpulsion: 8,   /* cassure de structure en 8 bougies max après l'OB */
+  force: 1.5,        /* grande bougie = corps > 1,5 x la moyenne des 20 précédentes */
+  retour: 10,        /* après le 1er retour, 10 bougies pour confirmer */
+  deplacement: true, fvg: true, sweep: true, discount: true, tendance: true
+};
+
+/* 6. Zone vierge : seul le premier retour compte */
+function obConsomme(z, b, k){
+  return z.type === 'OB' && z.touche >= 0 && k > z.touche + OBR.retour;
+}
+
+(function(){
+  /* Unité supérieure (en minutes) pour chaque unité */
+  const SUP = { 1:15, 3:15, 5:60, 15:60, 30:240, 60:240, 120:1440, 240:1440,
+                360:1440, 480:1440, 720:4320, 1440:10080 };
+
+  const estHaut = (b, p, n) => {
+    for(let j=1;j<=n;j++) if(!(b[p].h > b[p-j].h && b[p].h >= b[p+j].h)) return false;
+    return true;
+  };
+  const estBas = (b, p, n) => {
+    for(let j=1;j<=n;j++) if(!(b[p].l < b[p-j].l && b[p].l <= b[p+j].l)) return false;
+    return true;
+  };
+
+  /* Tendance de l'unité supérieure à chaque bougie, sans regarder le futur */
+  function tendanceSup(b, dur){
+    const P = (SUP[dur/60000] || dur/60000*4)*60000, N = 2;
+    const H = [], out = [];
+    let cur = null, hi = null, lo = null, tr = 0;
+    function cloturer(){
+      H.push(cur); cur = null;
+      const m = H.length - 1, p = m - N;
+      if(p >= N){
+        if(estHaut(H, p, N)) hi = H[p].h;
+        if(estBas(H, p, N)) lo = H[p].l;
+      }
+      if(hi !== null && H[m].c > hi){ tr = 1; hi = null; }
+      else if(lo !== null && H[m].c < lo){ tr = -1; lo = null; }
+    }
+    b.forEach(x => {
+      const t0 = Math.floor(x.t/P)*P;
+      if(cur && cur.t !== t0) cloturer();
+      if(!cur) cur = { t:t0, h:x.h, l:x.l, c:x.c };
+      else { cur.h = Math.max(cur.h, x.h); cur.l = Math.min(cur.l, x.l); cur.c = x.c; }
+      if(x.t + dur >= t0 + P) cloturer();
+      out.push(tr);
+    });
+    return out;
+  }
+
+  /* Remplace l'ancienne détection. Écrit pour l'achat ; vente = prix inversés */
+  detecterOB = function(src){
+    const out = [];
+    if(src.length < 30) return out;
+    let dur = Infinity;
+    for(let i=1;i<Math.min(src.length, 200);i++){
+      const d = src[i].t - src[i-1].t;
+      if(d > 0) dur = Math.min(dur, d);
+    }
+    const close = k => src[k].lu ? src[k].lu >= src[k].t + dur : k < src.length - 1;
+
+    [1,-1].forEach(s => {
+      const b = s > 0 ? src : src.map(x => ({ t:x.t, o:-x.o, h:-x.l, l:-x.h, c:-x.c }));
+      const trend = OBR.tendance ? tendanceSup(b, dur) : null;
+      const bas = [], vus = new Set();
+      let sommet = null;
+
+      for(let k=0;k<b.length;k++){
+        const p = k - OBR.n;
+        if(p >= OBR.n){
+          if(estHaut(b, p, OBR.n)) sommet = { i:p, p:b[p].h };
+          if(estBas(b, p, OBR.n)) bas.push(p);
+        }
+
+        /* 3. Cassure de structure : CLÔTURE au-dessus d'un vrai sommet */
+        if(!sommet || b[k].c <= sommet.p || !close(k)) continue;
+        const casse = sommet;
+        sommet = null;
+
+        /* départ de l'impulsion = point le plus bas avant la cassure */
+        let m = casse.i;
+        for(let j=casse.i;j<=k;j++) if(b[j].l < b[m].l) m = j;
+
+        /* 1. Dernière bougie baissière avant l'impulsion */
+        let i = -1;
+        for(let j=m;j>=Math.max(0, m-3);j--) if(b[j].c < b[j].o){ i = j; break; }
+        if(i < 0 || vus.has(i) || k - i > OBR.maxImpulsion) continue;
+        const haut = b[i].h, basOB = b[i].l;
+
+        /* 2. Déplacement net */
+        let dep = -1;
+        for(let j=i+1;j<=Math.min(k, i+OBR.depart);j++) if(b[j].c > haut){ dep = j; break; }
+        if(OBR.deplacement){
+          const avant = b.slice(Math.max(0, i-20), i);
+          const moy = avant.reduce((a,x) => a + Math.abs(x.c - x.o), 0)/(avant.length || 1);
+          const grande = b.slice(i+1, k+1).some(x =>
+            x.c - x.o > OBR.force*moy && x.c - x.o >= 0.6*(x.h - x.l));
+          if(dep < 0 || !grande) continue;
+        }
+
+        /* 4. FVG juste après l'OB */
+        let finFvg = -1;
+        for(let j=i;j<=i+2 && j+2<b.length;j++)
+          if(b[j+2].l > b[j].h && close(j+2)){ finFvg = j+2; break; }
+        if(OBR.fvg && finFvg < 0) continue;
+        const pret = Math.max(k, finFvg);   /* moment où l'OB est connu */
+
+        /* 5. Prise de liquidité : un ancien creux encore intact est balayé */
+        if(OBR.sweep){
+          let mini = Infinity;
+          for(let j=Math.max(0, i-2);j<=Math.max(i, m);j++) mini = Math.min(mini, b[j].l);
+          const balaye = bas.slice(-10).some(L => {
+            if(L >= i-2 || mini >= b[L].l) return false;
+            for(let j=L+1;j<i-2;j++) if(b[j].l < b[L].l) return false;
+            return true;
+          });
+          if(!balaye) continue;
+        }
+
+        /* 7a. Discount : milieu de l'OB sous les 50 % du mouvement */
+        if(OBR.discount){
+          let sommetJambe = -Infinity;
+          for(let j=m;j<=pret;j++) sommetJambe = Math.max(sommetJambe, b[j].h);
+          if((haut + basOB)/2 > (b[m].l + sommetJambe)/2) continue;
+        }
+
+        /* 7b. Sens de la tendance supérieure */
+        if(trend && trend[pret] !== 1) continue;
+
+        /* 6. Pas de retour dans la zone avant que l'OB soit connu */
+        let revenu = false;
+        for(let j=(dep < 0 ? pret : dep)+1;j<=pret;j++) if(b[j].l <= haut) revenu = true;
+        if(revenu) continue;
+
+        let touche = -1;
+        for(let j=pret+1;j<b.length;j++) if(b[j].l <= haut){ touche = j; break; }
+
+        vus.add(i);
+        out.push({ type:'OB', sens:s, i, pret, touche,
+          haut: s > 0 ? haut : -basOB, bas: s > 0 ? basOB : -haut });
+      }
+    });
+    return out.sort((x,y) => x.i - y.i);
+  };
+
+  const base = estIntacte;
+  estIntacte = function(z, b){ return base(z, b) && !obConsomme(z, b, b.length - 1); };
+  actualiser();
+})();
+
 </script>
 </body>
 </html>
