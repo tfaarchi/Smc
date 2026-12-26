@@ -5451,6 +5451,87 @@ function smcStructure(b){
   $('zon').parentNode.prepend(b);
   ancienne.remove();
 })();
+    /* ===== Agrandir avec barre d'outils ===== */
+(function(){
+  const agrandir = [...document.querySelectorAll('button')].find(x => x.textContent.includes('⛶'));
+  if(!agrandir) return;
+  const env = cv.parentNode;
+  const tvZone = env.previousElementSibling;
+  const tv = [...document.querySelectorAll('button')].find(x => x.textContent.includes('TradingView'));
+  const strat = [...document.querySelectorAll('header button')].find(x => x.textContent.includes('🧠'));
+  const conf = $('zon').nextElementSibling;
+  const outils = [$('roue'), $('jm').parentNode, strat, $('zon'), conf,
+    conf.nextElementSibling, conf.nextElementSibling.nextElementSibling, tv].filter(Boolean);
+
+  const barre = document.createElement('div');
+  barre.style.cssText = 'display:none;position:fixed;top:0;left:0;right:0;z-index:118;gap:6px;align-items:center;overflow-x:auto;padding:6px;background:#141c2e';
+  const x = document.createElement('button');
+  x.textContent = '✕ Réduire';
+  x.style.cssText = 'flex:none;background:#ff5c5c;color:#fff;font-weight:700';
+  barre.appendChild(x);
+  document.body.appendChild(barre);
+
+  /* La liste des unités de temps doit passer au-dessus */
+  [...document.body.children].forEach(e => { if(e.style.zIndex === '110') e.style.zIndex = '145'; });
+
+  let grand = false, envAvant = '', cvAvant = '', places = [];
+  const mettre = (el, s) => Object.entries(s).forEach(([k,v]) => el.style.setProperty(k, v, 'important'));
+  const boite = (el, g, h, l, ht) => mettre(el, { position:'fixed', left:g+'px', top:h+'px', width:l+'px', height:ht+'px', 'z-index':'115', background:'#0e1628' });
+
+  function ajuster(){
+    if(!grand) return;
+    const haut = barre.offsetHeight, W = window.innerWidth, H = window.innerHeight - haut;
+    let g = 0, h = haut, l = W, ht = H;
+    if(tvZone.style.display !== 'none'){          /* écran partagé */
+      if(W > H){ l = W/2; boite(tvZone, 0, haut, l, H); g = l; }
+      else { ht = H/2; boite(tvZone, 0, haut, W, ht); h = haut + ht; }
+    }
+    boite(env, g, h, l, ht);
+    mettre(cv, { width:l+'px', height:ht+'px' });
+    dessiner();
+  }
+
+  agrandir.onclick = () => {
+    if(grand) return;
+    grand = true;
+    envAvant = env.style.cssText;
+    cvAvant = cv.style.cssText;
+    places = outils.map(el => {
+      const repere = document.createComment('');
+      el.before(repere);
+      const style = el.style.flex;
+      el.style.flex = 'none';
+      barre.appendChild(el);
+      return { el, repere, style };
+    });
+    barre.style.display = 'flex';
+    document.body.style.overflow = 'hidden';
+    ajuster();
+  };
+
+  function reduire(){
+    if(!grand) return;
+    grand = false;
+    places.forEach(p => { p.repere.replaceWith(p.el); p.el.style.flex = p.style; });
+    barre.style.display = 'none';
+    env.style.cssText = envAvant;
+    cv.style.cssText = cvAvant;
+    tvZone.style.cssText = 'height:60vh;display:' + tvZone.style.display;
+    document.body.style.overflow = '';
+    dessiner();
+  }
+  x.onclick = reduire;
+  document.addEventListener('keydown', e => { if(e.key === 'Escape') reduire(); });
+  window.addEventListener('resize', () => setTimeout(ajuster, 200));
+  if(tv) tv.addEventListener('click', () => setTimeout(ajuster, 100));
+})();
+    /* ===== Bouton Agrandir dans la barre du haut ===== */
+(function(){
+  const b = [...document.querySelectorAll('button')].find(x => x.textContent.includes('⛶'));
+  if(!b) return;
+  b.style.flex = 'none';
+  $('zon').parentNode.prepend(b);
+})();
 </script>
 </body>
 </html>
