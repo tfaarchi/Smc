@@ -5378,7 +5378,70 @@ function smcStructure(b){
   };
   dessiner();
 })();
+  /* ===== Stratégies et jour dans la barre du haut ===== */
+(function(){
+  const tete = document.querySelector('header');
+  const ligne = $('roue').parentNode;
 
+  /* Bouton Stratégies */
+  const filtres = document.querySelector('[data-f]').parentNode;
+  const strat = [...filtres.children].find(x => x.tagName === 'BUTTON' && !x.dataset.f);
+  if(strat) ligne.appendChild(strat);
+
+  /* Choix du jour */
+  const ancienne = $('jm').parentNode;
+  const jours = document.createElement('div');
+  jours.className = 'rangee';
+  jours.style.flexWrap = 'nowrap';
+  jours.append($('jm'), $('jl'), $('jp'));
+  ligne.appendChild(jours);
+  ancienne.remove();
+
+  /* Barre compacte, toujours au-dessus */
+  cv.parentNode.id = 'envGraph';
+  const css = document.createElement('style');
+  css.textContent = 'header{z-index:40}' +
+    'header button,header select{padding:6px 8px;font-size:14px}' +
+    '#roue{min-width:70px!important}' +
+    '#envGraph[style*="sticky"]{top:var(--htete)!important}';
+  document.head.appendChild(css);
+
+  /* Le graphique épinglé (📌) se place sous la barre */
+  new ResizeObserver(() => {
+    document.documentElement.style.setProperty('--htete', tete.offsetHeight + 'px');
+  }).observe(tete);
+})();
+    /* ===== Zones et confirmations dans la barre du haut ===== */
+(function(){
+  const conf = $('zon').nextElementSibling;   /* ✅ Confirmations */
+  const achat = conf.nextElementSibling;      /* 🟢 Conf. achat */
+  const vente = achat.nextElementSibling;     /* 🔴 Conf. vente */
+
+  const ligne = document.createElement('div');
+  ligne.className = 'rangee';
+  ligne.style.cssText = 'flex-wrap:nowrap;overflow-x:auto;margin-top:8px';
+  [$('zoff'), $('zon'), conf, achat, vente].forEach(b => {
+    b.style.flex = 'none';
+    ligne.appendChild(b);
+  });
+  document.querySelector('header').appendChild(ligne);
+})();
+    /* ===== Un seul bouton Zones ===== */
+(function(){
+  Object.entries({fr:'Zones', en:'Zones', es:'Zonas', ar:'المناطق', pt:'Zonas', zh:'区域', ru:'Зоны', de:'Zonen', hi:'ज़ोन'})
+    .forEach(([l,v]) => { T[l].zones = v; });
+
+  const b = $('zon');
+  $('zoff').style.display = 'none';
+  b.dataset.i = 'zones';
+  b.textContent = t('zones');
+
+  b.onclick = () => {
+    vue.zones = vue.zones === false;   /* inverse affiché / masqué */
+    b.classList.toggle('actif', vue.zones);
+    dessiner();
+  };
+})();
 </script>
 </body>
 </html>
