@@ -236,8 +236,8 @@ function dessiner(){
       if(z.sens>0 ? x.c < z.bas : x.c > z.haut){ if(touche < 0) touche = k; break; }
       if(touche < 0 && x.l <= z.haut && x.h >= z.bas) touche = k;
       if(touche < 0) continue;
-      const p = tous.slice(Math.max(0,k-3), k);
-      const ok = z.sens>0 ? x.c > x.o && x.c > Math.max(...p.map(q => q.h))
+      const p = tous.slice(Math.max(0,k-2), k);
+      const ok = z.sens>0 ? x.c > x.o && x.c > Math.max(z.haut, ...p.map(q => q.h))
                           : x.c < x.o && x.c < Math.min(...p.map(q => q.l));
       if(ok && fermee(x)){ conf = k; break; }
     }
@@ -285,9 +285,9 @@ function afficherIdees(){
       if((achat && x.c < z.bas) || (!achat && x.c > z.haut)){ statut = t('inv').replace('{h}', hh(x.t)); couleur = '#ff5c5c'; break; }
       if(touche < 0 && x.l <= z.haut && x.h >= z.bas){ touche = k; statut = t('tou').replace('{h}', hh(x.t)); couleur = '#f5a623'; }
       if(touche >= 0 && confK < 0){
-        const prec = tous.slice(Math.max(0,k-3), k);
+        const prec = tous.slice(Math.max(0,k-2), k);
         if(prec.length){
-          const h3 = Math.max(...prec.map(p => p.h)), b3 = Math.min(...prec.map(p => p.l));
+          const h3 = Math.max(z.haut, ...prec.map(p => p.h)), b3 = Math.min(z.bas, ...prec.map(p => p.l));
           const conf = achat ? (x.c > x.o && x.c > h3) : (x.c < x.o && x.c < b3);
           const r = Math.abs(x.c - z.stop);
           if(conf && r > 0 && fermee(x)){
@@ -962,7 +962,7 @@ window.smcOui = {};
 setInterval(async () => {
   let liste = [];
   try{ liste = JSON.parse(localStorage.getItem('smcAlarmes')) || []; }catch(e){}
-  for(const a of liste){
+  for(const a of liste){ const z = a;
     if(!a.tf) continue;
     try{
       const b = await chargerBougies(a.sym, 15), achat = a.sens > 0, duree = 900000;
@@ -973,8 +973,8 @@ setInterval(async () => {
         if(achat ? x.c < a.bas : x.c > a.haut) break;
         if(x.l <= a.haut && x.h >= a.bas) touche = true;
         if(!touche) continue;
-        const p = b.slice(k-3,k);
-        if(achat ? x.c > x.o && x.c > Math.max(...p.map(q => q.h)) : x.c < x.o && x.c < Math.min(...p.map(q => q.l))){
+        const p = b.slice(k-2,k);
+        if(achat ? x.c > x.o && x.c > Math.max(...p.map(q => q.h)) : x.c < x.o && x.c < Math.min(z.bas, ...p.map(q => q.l))){
           if(x.t + duree >= a.depuis) window.smcOui[a.id] = true;
           break;
         }
@@ -1024,7 +1024,7 @@ setInterval(async () => {
           if(achat ? x.c < z.bas : x.c > z.haut) break;
           if(x.l <= z.haut && x.h >= z.bas) touche = true;
           if(!touche) continue;
-          const p = b.slice(Math.max(0,k-3), k);
+          const p = b.slice(Math.max(0,k-2), k);
           if(!p.length) continue;
           const ok = achat ? x.c > x.o && x.c > Math.max(...p.map(q => q.h))
                            : x.c < x.o && x.c < Math.min(...p.map(q => q.l));
@@ -1075,7 +1075,7 @@ setInterval(async () => {
         if(achat ? x.c < z.bas : x.c > z.haut) break;
         if(x.l <= z.haut && x.h >= z.bas) touche = true;
         if(!touche) continue;
-        const p = b.slice(Math.max(0,k-3), k);
+        const p = b.slice(Math.max(0,k-2), k);
         if(!p.length) continue;
         const ok = achat ? x.c > x.o && x.c > Math.max(...p.map(q => q.h))
                          : x.c < x.o && x.c < Math.min(...p.map(q => q.l));
@@ -3428,7 +3428,7 @@ window.addEventListener('resize', dessiner);
     if(occupe) return;
     occupe = true;
     let l = lire(), change = false;
-    for(const a of l.slice()){
+    for(const a of l.slice()){ const z = a;
       try{
         const b = await chargerBougies(a.sym, 15), b5 = await chargerBougies(a.sym, 5), achat = a.sens > 0, duree = 900000;
         let touche = false, fini = false;
@@ -3442,7 +3442,7 @@ window.addEventListener('resize', dessiner);
           }
           if(x.l <= a.haut && x.h >= a.bas) touche = true;
           if(!touche) continue;
-          const p = b.slice(k-3,k);
+          const p = b.slice(k-2,k);
           const ok = achat ? x.c > x.o && x.c > Math.max(...p.map(q => q.h))
                            : x.c < x.o && x.c < Math.min(...p.map(q => q.l));
           if(!ok) continue;
@@ -3759,9 +3759,9 @@ window.addEventListener('resize', dessiner);
           if(achat ? x.c < z.bas : x.c > z.haut) return;
           if(x.l <= z.haut && x.h >= z.bas) touche = true;
           if(!touche) continue;
-          const p = b.slice(Math.max(0, k-3), k);
-          const ok = achat ? x.c > x.o && x.c > Math.max(...p.map(y => y.h))
-                           : x.c < x.o && x.c < Math.min(...p.map(y => y.l));
+          const p = b.slice(Math.max(0, k-2), k);
+          const ok = achat ? x.c > x.o && x.c > Math.max(z.haut, ...p.map(y => y.h))
+                           : x.c < x.o && x.c < Math.min(z.bas, ...p.map(y => y.l));
           if(!ok) continue;
           if(nw && nw.est(x.t + tfMs)){ nw.bloques++; continue; }
           const entree = achat ? x.c + sp : x.c, r = (entree - stop)*s;
@@ -3822,8 +3822,8 @@ window.addEventListener('resize', dessiner);
         if(fin > dernier) break;
         if(x.c < Zn.bas){ tInv = fin; break; }
         if(conf < 0 && x.l <= Zn.haut){
-          const p = Hh.slice(Math.max(0, k-3), k);
-          if(p.length && x.c > x.o && x.c > Math.max(...p.map(y => y.h))) conf = k;
+          const p = Hh.slice(Math.max(0, k-2), k);
+          if(p.length && x.c > x.o && x.c > Math.max(Zn.haut, ...p.map(y => y.h))) conf = k;
         }
       }
       if(conf < 0) return;
