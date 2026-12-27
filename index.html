@@ -5900,6 +5900,66 @@ actualiser();
 
   actualiser();
 })();
+    /* ===== Molette de la souris sur le bouton des unités de temps ===== */
+(function(){
+  const NOMS = {1:'M1',3:'M3',5:'M5',15:'M15',30:'M30',60:'H1',120:'H2',240:'H4',360:'H6',480:'H8',720:'H12',1440:'D1',4320:'D3',10080:'W1',43200:'MN'};
+  const roue = $('roue');
+  let vise = null, cumul = 0, minuterie = null;
+
+  /* Petit cadre qui montre les unités voisines */
+  const cadre = document.createElement('div');
+  cadre.style.cssText = 'display:none;position:fixed;z-index:170;width:90px;padding:4px 0;text-align:center;background:rgba(20,28,46,.95);border:1px solid #2c3a5e;border-radius:10px;pointer-events:none';
+  document.body.appendChild(cadre);
+
+  function liste(){
+    let l = [5,15,30,60,120,240,1440];
+    try{ l = JSON.parse(localStorage.getItem('smcTfs')) || l; }catch(e){}
+    if(!l.includes(etat.tf)) l = l.concat(etat.tf);
+    return l.sort((a,b) => a - b);
+  }
+
+  function montrer(l){
+    const i = l.indexOf(vise);
+    let html = '';
+    for(let d = -2; d <= 2; d++){
+      const tf = l[i + d];
+      const style = d === 0 ? 'font-size:18px;font-weight:700;background:#4da3ff;color:#04121f'
+        : 'font-size:13px;opacity:' + (Math.abs(d) === 1 ? .65 : .3);
+      html += '<div style="height:26px;line-height:26px;' + style + '">' + (tf ? NOMS[tf] : '') + '</div>';
+    }
+    cadre.innerHTML = html;
+    cadre.style.display = 'block';
+    const r = roue.getBoundingClientRect();
+    cadre.style.left = Math.max(4, Math.min(window.innerWidth - 96, r.left)) + 'px';
+    cadre.style.top = r.bottom + 4 + 'px';
+  }
+
+  function valider(){
+    cadre.style.display = 'none';
+    const tf = vise;
+    vise = null; cumul = 0;
+    if(tf === null || tf === etat.tf) return;
+    etat.tf = tf;
+    roue.textContent = '⇅ ' + NOMS[tf];
+    actualiser();
+  }
+
+  roue.addEventListener('wheel', e => {
+    e.preventDefault();
+    e.stopPropagation();
+    const l = liste();
+    if(vise === null) vise = etat.tf;
+    cumul += e.deltaMode === 1 ? e.deltaY*30 : e.deltaY;
+    if(Math.abs(cumul) >= 50){
+      const i = l.indexOf(vise) + Math.sign(cumul);
+      vise = l[Math.max(0, Math.min(l.length - 1, i))];
+      cumul = 0;
+    }
+    montrer(l);
+    clearTimeout(minuterie);
+    minuterie = setTimeout(valider, 600);
+  }, { passive:false });
+})();
 </script>
 </body>
 </html>
