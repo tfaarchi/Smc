@@ -210,20 +210,34 @@ function construireIdees(zones, prix, fibo){
 }
 var SMC_DEHORS = 2;
 function smcExt(b, k, z, debut){
-  const achat = z.sens > 0, x = b[k];
-  if(debut === undefined || debut < 0){
-    const i0 = b.findIndex(q => q.t >= z.t);
-    if(i0 < 0) return false;
-    debut = i0 + 2;
+  const cache = smcExt.cache || (smcExt.cache = new WeakMap());
+  let m = cache.get(b);
+  if(!m) cache.set(b, m = new Map());
+  const achat = z.sens > 0;
+  const auto = debut === undefined || debut < 0;
+  const cle = z.sens + '|' + z.haut + '|' + z.bas + '|' + (auto ? 't' + z.t : debut);
+  let e = m.get(cle);
+  if(!e){
+    let d = debut;
+    if(auto){
+      const i0 = b.findIndex(q => q.t >= z.t);
+      if(i0 < 0) return false;
+      d = i0 + 2;
+    }
+    m.set(cle, e = { d, j:d, n:0, casse:Infinity, dernier:-1, retours:[] });
   }
-  let n = 0, retour = null;
-  for(let j = debut; j < k; j++){
-    const q = b[j];
-    if(achat ? q.c < z.bas : q.c > z.haut) return false;
-    if(n >= SMC_DEHORS && (achat ? q.l <= z.haut : q.h >= z.bas)) retour = q;
-    else if(achat ? q.l > z.haut : q.h < z.bas) n++;
+  while(e.j < k && e.casse === Infinity){
+    const q = b[e.j];
+    if(achat ? q.c < z.bas : q.c > z.haut){ e.casse = e.j; break; }
+    if(e.n >= SMC_DEHORS && (achat ? q.l <= z.haut : q.h >= z.bas)) e.dernier = e.j;
+    else if(achat ? q.l > z.haut : q.h < z.bas) e.n++;
+    e.retours[e.j] = e.dernier;
+    e.j++;
   }
-  if(!retour) return false;
+  if(e.casse < k || k - 1 < e.d) return false;
+  const r = e.retours[k-1];
+  if(r === undefined || r < 0) return false;
+  const retour = b[r], x = b[k];
   return achat ? x.o > z.haut && x.c > x.o && x.c > retour.h
                : x.o < z.bas && x.c < x.o && x.c < retour.l;
 }
@@ -1621,11 +1635,18 @@ window.addEventListener('resize', dessiner);
 (function(){
   const FERMABLE = ['XAUUSD','XAUTUSD','EURUSD','GBPUSD','AUDUSD'];
   const ny = new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',weekday:'short',month:'numeric',day:'numeric',hour:'numeric',hour12:false});
+    const memo = new Map();
   function ferme(ms){
+    const cle = Math.floor(ms/3600000);
+    let v = memo.get(cle);
+    if(v !== undefined) return v;
     const p = {};
     ny.formatToParts(new Date(ms)).forEach(x => { p[x.type] = x.value; });
-    const h = (+p.hour) % 24, j = p.weekday; if((+p.month === 12 && +p.day === 25) || (+p.month === 1 && +p.day === 1)) return true;
-    return j === 'Sat' || (j === 'Fri' && h >= 17) || (j === 'Sun' && h < 17);
+    const h = (+p.hour) % 24, j = p.weekday;
+    v = (+p.month === 12 && +p.day === 25) || (+p.month === 1 && +p.day === 1) ||
+        j === 'Sat' || (j === 'Fri' && h >= 17) || (j === 'Sun' && h < 17);
+    memo.set(cle, v);
+    return v;
   }
   window.marcheFerme = sym => FERMABLE.includes(sym) && ferme(Date.now());
 
