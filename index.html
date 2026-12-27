@@ -6006,6 +6006,99 @@ actualiser();
   window.marcheFerme = sym => ferme(sym) || (PAIRES.includes(sym) && pause(sym, Date.now()));
   actualiser();
 })();
+    /* ===== Molette et choix des paires ===== */
+(function(){
+  const sel = $('symbole');
+  const toutes = () => [...sel.options].map(o => o.value);
+  const nom = v => [...sel.options].find(o => o.value === v).textContent;
+  let choix = toutes(), vise = null, cumul = 0, minuterie = null;
+  try{ choix = JSON.parse(localStorage.getItem('smcPaires')) || choix; }catch(e){}
+
+  const bouton = document.createElement('button');
+  bouton.textContent = '⚙️';
+  sel.after(bouton);
+
+  const fen = document.createElement('div');
+  fen.style.cssText = 'display:none;position:fixed;inset:0;z-index:170;background:rgba(0,0,0,.65);align-items:center;justify-content:center';
+  fen.innerHTML = '<div style="background:#141c2e;border-radius:12px;padding:14px;width:260px;max-height:80vh;overflow:auto"></div>';
+  document.body.appendChild(fen);
+  const boite = fen.firstChild;
+  fen.onclick = e => { if(e.target === fen) fen.style.display = 'none'; };
+
+  bouton.onclick = () => {
+    boite.innerHTML = '<b>Paires à faire défiler</b>' +
+      toutes().map(v => '<label style="display:block;padding:6px 0"><input type="checkbox" value="' + v + '"' + (choix.includes(v) ? ' checked' : '') + '> ' + nom(v) + '</label>').join('') +
+      '<button style="width:100%;margin-top:8px">Valider</button>';
+    boite.querySelector('button').onclick = () => {
+      const c = [...boite.querySelectorAll('input:checked')].map(x => x.value);
+      if(!c.length){ toast('⚠️ Coche au moins une paire'); return; }
+      choix = c;
+      try{ localStorage.setItem('smcPaires', JSON.stringify(c)); }catch(e){}
+      fen.style.display = 'none';
+    };
+    fen.style.display = 'flex';
+  };
+
+  const cadre = document.createElement('div');
+  cadre.style.cssText = 'display:none;position:fixed;z-index:170;width:170px;padding:4px 0;text-align:center;background:rgba(20,28,46,.95);border:1px solid #2c3a5e;border-radius:10px;pointer-events:none';
+  document.body.appendChild(cadre);
+  const liste = () => toutes().filter(v => choix.includes(v) || v === etat.symbole);
+
+  sel.addEventListener('wheel', e => {
+    e.preventDefault();
+    e.stopPropagation();
+    const l = liste();
+    if(vise === null) vise = etat.symbole;
+    cumul += e.deltaMode === 1 ? e.deltaY*30 : e.deltaY;
+    if(Math.abs(cumul) >= 50){
+      vise = l[Math.max(0, Math.min(l.length - 1, l.indexOf(vise) + Math.sign(cumul)))];
+      cumul = 0;
+    }
+    const i = l.indexOf(vise);
+    cadre.innerHTML = [-2,-1,0,1,2].map(d => '<div style="height:26px;line-height:26px;white-space:nowrap;overflow:hidden;' +
+      (d === 0 ? 'font-weight:700;background:#4da3ff;color:#04121f' : 'font-size:13px;opacity:' + (Math.abs(d) === 1 ? .65 : .3)) +
+      '">' + (l[i+d] ? nom(l[i+d]) : '') + '</div>').join('');
+    cadre.style.display = 'block';
+    const r = sel.getBoundingClientRect();
+    cadre.style.left = Math.max(4, Math.min(window.innerWidth - 176, r.left)) + 'px';
+    cadre.style.top = r.bottom + 4 + 'px';
+    clearTimeout(minuterie);
+    minuterie = setTimeout(() => {
+      cadre.style.display = 'none';
+      const v = vise;
+      vise = null; cumul = 0;
+      if(v === etat.symbole) return;
+      sel.value = v;
+      sel.dispatchEvent(new Event('change'));
+    }, 600);
+  }, { passive:false });
+})();
+    /* ===== Faire défiler les paires avec le doigt ===== */
+(function(){
+  const sel = $('symbole');
+  let y0 = null, glisse = false;
+  sel.style.touchAction = 'none';
+
+  sel.addEventListener('touchstart', e => {
+    y0 = e.touches[0].clientY;
+    glisse = false;
+  }, { passive:true });
+
+  sel.addEventListener('touchmove', e => {
+    if(y0 === null) return;
+    e.preventDefault();
+    const y = e.touches[0].clientY;
+    if(Math.abs(y0 - y) < 30) return;
+    glisse = true;
+    sel.dispatchEvent(new WheelEvent('wheel', { deltaY: y0 > y ? 50 : -50, cancelable:true }));
+    y0 = y;
+  }, { passive:false });
+
+  sel.addEventListener('touchend', e => {
+    if(glisse) e.preventDefault();   /* évite d'ouvrir la liste après un glissement */
+    y0 = null;
+  }, { passive:false });
+})();
 </script>
 </body>
 </html>
