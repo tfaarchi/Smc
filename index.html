@@ -6155,6 +6155,66 @@ actualiser();
   };
   actualiser();
 })();
+  /* ===== FVG et BPR des grandes unités sur les petites ===== */
+(function(){
+  const UNITES = [60, 30, 15];   // ajoutez 240 pour voir aussi le H4
+  const NOMS = {15:'M15', 30:'M30', 60:'H1', 240:'H4'};
+  let sym = '', zones = [], occupe = false, vu = '', quand = 0;
+
+  async function charger(){
+    if(occupe || $('porte').style.display === 'flex') return;
+    occupe = true;
+    const s = etat.symbole, res = [];
+    for(const tf of UNITES){
+      try{
+        const b = await chargerBougies(s, tf);
+        const fvg = detecterFVG(b).filter(z => b[z.i+1].t + tf*60000 <= Date.now());
+        [fvg, detecterBPR(fvg)].forEach(liste => {
+          liste.filter(z => estIntacte(z, b))
+            .sort((x,y) => x.i - y.i).slice(-4)   // les 4 plus récentes
+            .forEach(z => res.push({ tf, type:z.type, sens:z.sens, haut:z.haut, bas:z.bas, debut:b[z.i].t }));
+        });
+      }catch(e){}
+    }
+    sym = s; zones = res; occupe = false;
+    dessiner();
+  }
+
+  const avant = dessiner;
+  dessiner = function(){
+    avant();
+    const b = etat.bougies;
+    if(vue.zones === false || sym !== etat.symbole || b.length < 5) return;
+    let actif = {};
+    try{ actif = JSON.parse(localStorage.getItem('smcZones')) || {}; }catch(e){}
+    const g = geo(), droite = g.W - 66;
+    const Y = p => g.H - (p - g.min)/(g.max - g.min)*g.H;
+    cx.save();
+    cx.beginPath(); cx.rect(g.marge, 0, droite - g.marge, g.H); cx.clip();
+    cx.font = 'bold 10px sans-serif';
+    zones.filter(z => z.tf > etat.tf && actif[z.type] !== false && smcVoirZone(z.sens)).forEach(z => {
+      const i0 = b.findIndex(x => x.t + etat.tf*60000 > z.debut);
+      if(i0 < 0) return;
+      const x = Math.max(g.marge, g.marge + (i0 - g.debut)*g.pas);
+      if(droite <= x) return;
+      const col = z.type === 'BPR' ? '245,197,66' : z.sens > 0 ? '77,163,255' : '255,140,90';
+      const h = Math.max(2, Y(z.bas) - Y(z.haut));
+      cx.fillStyle = 'rgba(' + col + ',0.12)';
+      cx.fillRect(x, Y(z.haut), droite - x, h);
+      cx.strokeStyle = 'rgb(' + col + ')';
+      cx.setLineDash([6,4]); cx.strokeRect(x, Y(z.haut), droite - x, h); cx.setLineDash([]);
+      cx.fillStyle = '#fff';
+      cx.fillText(z.type + ' ' + NOMS[z.tf] + (z.sens > 0 ? ' ↑' : ' ↓'),
+        x + 4 + UNITES.indexOf(z.tf)*65, Y(z.haut) + (z.type === 'BPR' ? 22 : h - 3));
+    });
+    cx.restore();
+  };
+
+  setInterval(() => {
+    const cle = etat.symbole + '|' + etat.tf;
+    if(cle !== vu || Date.now() - quand > 15000){ vu = cle; quand = Date.now(); charger(); }
+  }, 1000);
+})();
 </script>
 </body>
 </html>
