@@ -176,13 +176,22 @@ function detecterOB(b){
   }
   return z;
 }
+var BPR_ECART = 10; // bougies max entre les deux FVG
+
 function detecterBPR(f){
   const z = [];
-  for(let a=0;a<f.length;a++) for(let c=a+1;c<f.length;c++){
-    const A = f[a], B = f[c];
-    if(A.sens === B.sens) continue;
-    const haut = Math.min(A.haut,B.haut), bas = Math.max(A.bas,B.bas);
-    if(haut > bas) z.push({type:'BPR', sens:B.sens, haut, bas, i:Math.max(A.i,B.i)});
+  for(let c=1;c<f.length;c++){
+    const B = f[c];
+    for(let a=c-1;a>=0;a--){
+      const A = f[a];
+      if(B.i - A.i > BPR_ECART) break;
+      if(A.sens === B.sens) continue;
+      const haut = Math.min(A.haut,B.haut), bas = Math.max(A.bas,B.bas);
+      if(haut > bas){
+        z.push({type:'BPR', sens:B.sens, haut, bas, i:B.i});
+        break;
+      }
+    }
   }
   return z;
 }
@@ -3765,15 +3774,7 @@ window.addEventListener('resize', dessiner);
   z = z.concat(pd ? filtrePD(fvgValides, b) : fvgValides);
 }
     if(strats.includes('OB')) z = z.concat(detecterOB(b));
-    if(strats.includes('BPR')){
-      for(let a = 0; a < fvg.length; a++) for(let d = a+1; d < fvg.length; d++){
-        const A = fvg[a], B = fvg[d];
-        if(B.i - A.i > 50) break;
-        if(A.sens === B.sens) continue;
-        const haut = Math.min(A.haut, B.haut), bas = Math.max(A.bas, B.bas);
-        if(haut > bas) z.push({ type:'BPR', sens:B.sens, haut, bas, i:B.i });
-      }
-    }
+        if(strats.includes('BPR')) z = z.concat(detecterBPR(fvg));
     return z;
   }
 
