@@ -208,7 +208,25 @@ function construireIdees(zones, prix, fibo){
   });
   return idees;
 }
-
+var SMC_DEHORS = 2;
+function smcExt(b, k, z, debut){
+  const achat = z.sens > 0, x = b[k];
+  if(debut === undefined || debut < 0){
+    const i0 = b.findIndex(q => q.t >= z.t);
+    if(i0 < 0) return false;
+    debut = i0 + 2;
+  }
+  let n = 0, retour = null;
+  for(let j = debut; j < k; j++){
+    const q = b[j];
+    if(achat ? q.c < z.bas : q.c > z.haut) return false;
+    if(n >= SMC_DEHORS && (achat ? q.l <= z.haut : q.h >= z.bas)) retour = q;
+    else if(achat ? q.l > z.haut : q.h < z.bas) n++;
+  }
+  if(!retour) return false;
+  return achat ? x.o > z.haut && x.c > x.o && x.c > retour.h
+               : x.o < z.bas && x.c < x.o && x.c < retour.l;
+}
 function dessiner(){
   const dpr = window.devicePixelRatio || 1;
   cv.width = cv.clientWidth * dpr; cv.height = cv.clientHeight * dpr;
@@ -239,7 +257,7 @@ function dessiner(){
       const p = tous.slice(Math.max(0,k-2), k);
       const ok = z.sens>0 ? x.c > x.o && x.c > Math.max(z.haut, ...p.map(q => q.h))
                           : x.c < x.o && x.c < Math.min(...p.map(q => q.l));
-      if(ok && fermee(x)){ conf = k; break; }
+  if(fermee(x) && smcExt(tous,k,z)){ conf = k; break; }
     }
     if(conf >= 0) i1 = conf;
     else if(touche >= 0) i1 = touche;
@@ -290,7 +308,7 @@ function afficherIdees(){
           const h3 = Math.max(z.haut, ...prec.map(p => p.h)), b3 = Math.min(z.bas, ...prec.map(p => p.l));
           const conf = achat ? (x.c > x.o && x.c > h3) : (x.c < x.o && x.c < b3);
           const r = Math.abs(x.c - z.stop);
-          if(conf && r > 0 && fermee(x)){
+            if(r > 0 && fermee(x) && smcExt(tous,k,z)){
             confK = k; entree = x.c; lib = t('entc');
             const s = achat ? 1 : -1; c1 = x.c + s*r; c2 = x.c + s*2*r; c3 = x.c + s*3*r;
             const fr = (der - k) <= 2;
@@ -974,7 +992,7 @@ setInterval(async () => {
         if(x.l <= a.haut && x.h >= a.bas) touche = true;
         if(!touche) continue;
         const p = b.slice(k-2,k);
-        if(achat ? x.c > x.o && x.c > Math.max(...p.map(q => q.h)) : x.c < x.o && x.c < Math.min(z.bas, ...p.map(q => q.l))){
+        if(smcExt(b,k,z,b.findIndex(q => q.t >= a.t + 7200000))){
           if(x.t + duree >= a.depuis) window.smcOui[a.id] = true;
           break;
         }
@@ -1029,7 +1047,7 @@ setInterval(async () => {
           const ok = achat ? x.c > x.o && x.c > Math.max(...p.map(q => q.h))
                            : x.c < x.o && x.c < Math.min(...p.map(q => q.l));
           const r = Math.abs(x.c - z.stop);
-          if(ok && r > 0 && fermee(x)){ entree = x.c; cible = x.c + (achat ? 2 : -2)*r; }
+        if(r > 0 && fermee(x) && smcExt(b,k,z)){ entree = x.c; cible = x.c + (achat ? 2 : -2)*r; }
         } else {
           if(achat ? x.l <= z.stop : x.h >= z.stop){ resultat = 'stop'; quand = k; break; }
           if(achat ? x.h >= cible : x.l <= cible){ resultat = '2R'; quand = k; break; }
@@ -1079,7 +1097,7 @@ setInterval(async () => {
         if(!p.length) continue;
         const ok = achat ? x.c > x.o && x.c > Math.max(...p.map(q => q.h))
                          : x.c < x.o && x.c < Math.min(...p.map(q => q.l));
-        if(ok && Math.abs(x.c - z.stop) > 0 && fermee(x)){
+      if(Math.abs(x.c - z.stop) > 0 && fermee(x) && smcExt(b,k,z)){
           const cle = k + '|' + z.sens;
           if(!marques.has(cle)) marques.set(cle, { k, achat, types:new Set() });
           marques.get(cle).types.add(z.type + ' de ' + hc(z.t));
@@ -3445,7 +3463,7 @@ window.addEventListener('resize', dessiner);
           const p = b.slice(k-2,k);
           const ok = achat ? x.c > x.o && x.c > Math.max(...p.map(q => q.h))
                            : x.c < x.o && x.c < Math.min(...p.map(q => q.l));
-          if(!ok) continue;
+          if(!smcExt(b,k,z,b.findIndex(q => q.t >= a.t + 3600000))) continue;
           l = l.filter(y => y.id !== a.id); change = true; fini = true;
           const e = b5.find(q => q.t >= x.t + duree);
           const entree = e ? e.o : x.c;
@@ -3762,7 +3780,7 @@ window.addEventListener('resize', dessiner);
           const p = b.slice(Math.max(0, k-2), k);
           const ok = achat ? x.c > x.o && x.c > Math.max(z.haut, ...p.map(y => y.h))
                            : x.c < x.o && x.c < Math.min(z.bas, ...p.map(y => y.l));
-          if(!ok) continue;
+          if(!smcExt(b,k,z,(z.pret ?? z.i+1) + 1)) continue;
           if(nw && nw.est(x.t + tfMs)){ nw.bloques++; continue; }
           const entree = achat ? x.c + sp : x.c, r = (entree - stop)*s;
           if(r <= 0 || (!achat && x.c + sp >= stop)) continue;
@@ -3821,9 +3839,9 @@ window.addEventListener('resize', dessiner);
         const x = Hh[k], fin = x.t + 3600000;
         if(fin > dernier) break;
         if(x.c < Zn.bas){ tInv = fin; break; }
-        if(conf < 0 && x.l <= Zn.haut){
+        if(conf < 0){
           const p = Hh.slice(Math.max(0, k-2), k);
-          if(p.length && x.c > x.o && x.c > Math.max(Zn.haut, ...p.map(y => y.h))) conf = k;
+        if(smcExt(Hh,k,{haut:Zn.haut,bas:Zn.bas,sens:1},(z.pret ?? z.i+1) + 1)) conf = k;
         }
       }
       if(conf < 0) return;
@@ -4927,7 +4945,7 @@ etat.zones = ['FVG','OB','BPR'].flatMap(k => zones.filter(z => z.type === k).sli
           if(!close(k)) break;
           if(x.c < z.bas){ z.inval = true; break; }
           /* confirmation : clôture au-delà des 2 bougies précédentes */
-          if(z.touche >= 0 && x.c > Math.max(b[k-1].h, b[k-2].h)){ z.conf = k; break; }
+        if(smcExt(b,k,{haut:z.haut,bas:z.bas,sens:1},pret+1)){ z.conf = k; break; }
         }
         const entree = z.conf >= 0 ? b[z.conf].c : z.haut;
         out.push({ ...z, haut: s > 0 ? z.haut : -z.bas, bas: s > 0 ? z.bas : -z.haut,
