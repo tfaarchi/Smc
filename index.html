@@ -5875,6 +5875,31 @@ var OB_FVG_MIN = 0.25;  /* taille minimale : 25 % d'une bougie moyenne */
   /* ===== Retrouver les OB ===== */
 Object.assign(OBR, { deplacement:false, sweep:false, discount:false, tendance:false });
 actualiser();
+    /* ===== Mémoriser l'unité de temps + bouton actualiser en haut ===== */
+(function(){
+  const NOMS = {1:'M1',3:'M3',5:'M5',15:'M15',30:'M30',60:'H1',120:'H2',240:'H4',360:'H6',480:'H8',720:'H12',1440:'D1',4320:'D3',10080:'W1',43200:'MN'};
+
+  /* 1. Reprendre l'unité choisie la dernière fois */
+  let tf = 0;
+  try{ tf = +localStorage.getItem('smcTf') || 0; }catch(e){}
+  if(NOMS[tf]){
+    etat.tf = tf;
+    $('roue').textContent = '⇅ ' + NOMS[tf];
+  }
+
+  /* 2. Enregistrer l'unité à chaque chargement du graphique */
+  const avant = actualiser;
+  actualiser = function(){
+    try{ localStorage.setItem('smcTf', etat.tf); }catch(e){}
+    return avant();
+  };
+
+  /* 3. Placer le bouton 🔄 dans la barre du haut */
+  const b = [...document.querySelectorAll('button')].find(x => x.textContent === '🔄');
+  if(b) $('reglTf').after(b);
+
+  actualiser();
+})();
 </script>
 </body>
 </html>
