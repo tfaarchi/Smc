@@ -2148,7 +2148,19 @@ window.addEventListener('resize', dessiner);
       cx.fillStyle = '#8fa0c4';
       cx.fillText(fmt(v), W - zone + 4, y + 3);
     }
-
+    /* Quadrillage vertical */
+    const dur = etat.tf*60000, nbt = etat.bougies.length;
+    const ecartV = Math.max(1, Math.ceil(70/g.pas));
+    cx.strokeStyle = 'rgba(143,160,196,0.15)';
+    cx.setLineDash([2,4]);
+    for(let i = g.debut; ; i++){
+      const x = g.marge + (i - g.debut + 0.5)*g.pas;
+      if(x > W - zone) break;
+      const tps = i < nbt ? etat.bougies[i].t : etat.bougies[nbt-1].t + (i - nbt + 1)*dur;
+      if(Math.floor(tps/dur) % ecartV) continue;
+      cx.beginPath(); cx.moveTo(x, 0); cx.lineTo(x, H); cx.stroke();
+    }
+    cx.setLineDash([]);
     /* Prix actuel */
     const c = etat.bougies[etat.bougies.length-1].c, y = Y(c);
     if(y >= 0 && y <= H){
