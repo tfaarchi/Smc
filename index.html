@@ -6100,6 +6100,61 @@ actualiser();
     y0 = null;
   }, { passive:false });
 })();
+  /* ===== BPR strict et visible ===== */
+(function(){
+  const MIN = 0.25;   // taille mini d'un FVG : 25 % d'une bougie moyenne
+  const ECART = 10;   // bougies max entre les deux FVG
+
+  const baseFVG = detecterFVG;
+  detecterFVG = function(b){
+    return baseFVG(b).map(z => {
+      const a = b.slice(Math.max(0, z.i-20), z.i+1);
+      const moy = a.reduce((s,x) => s + x.h - x.l, 0) / a.length;
+      return { ...z, grand: z.haut - z.bas >= MIN*moy };
+    });
+  };
+
+  detecterBPR = function(f){
+    const g = f.filter(z => z.grand).sort((x,y) => x.i - y.i), out = [];
+    for(let c=1;c<g.length;c++){
+      const B = g[c];
+      for(let a=c-1;a>=0;a--){
+        const A = g[a];
+        if(B.i - A.i > ECART) break;
+        if(A.sens === B.sens) continue;
+        const haut = Math.min(A.haut,B.haut), bas = Math.max(A.bas,B.bas);
+        if(haut > bas){
+          out.push({ type:'BPR', sens:B.sens, haut, bas, i:B.i, A, B });
+          break;
+        }
+      }
+    }
+    return out;
+  };
+
+  /* Contour en pointillés des deux FVG : 1 = premier, 2 = retour */
+  const avant = dessiner;
+  dessiner = function(){
+    avant();
+    const b = etat.bougies;
+    let actif = {};
+    try{ actif = JSON.parse(localStorage.getItem('smcZones')) || {}; }catch(e){}
+    if(b.length < 5 || vue.zones === false || actif.BPR === false) return;
+    const g = geo();
+    const Y = p => g.H - (p - g.min)/(g.max - g.min)*g.H;
+    cx.save(); cx.setLineDash([4,3]); cx.font = 'bold 11px sans-serif';
+    detecterBPR(detecterFVG(b))
+      .filter(z => smcVoirZone(z.sens) && (etat.tf > 60 || memeJour(b[z.i].t)))
+      .forEach(z => [z.A, z.B].forEach((f,n) => {
+        const x = g.marge + (f.i - 1 - g.debut)*g.pas;
+        cx.strokeStyle = cx.fillStyle = f.sens > 0 ? '#00e676' : '#ff5c5c';
+        cx.strokeRect(x, Y(f.haut), 3*g.pas, Y(f.bas) - Y(f.haut));
+        cx.fillText(n+1, x, Y(f.haut) - 2);
+      }));
+    cx.restore();
+  };
+  actualiser();
+})();
 </script>
 </body>
 </html>
