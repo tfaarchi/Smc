@@ -5960,6 +5960,52 @@ actualiser();
     minuterie = setTimeout(valider, 600);
   }, { passive:false });
 })();
+    /* ===== Confirmation visible du bouton actualiser ===== */
+(function(){
+  const b = [...document.querySelectorAll('button')].find(x => x.textContent === '🔄');
+  if(!b) return;
+  b.onclick = async () => {
+    b.disabled = true;
+    b.textContent = '⏳';
+    Object.keys(memoire).forEach(k => delete memoire[k]);
+    await actualiser();
+    const erreur = $('idees').textContent.startsWith(t('err') + ' :');
+    toast(erreur ? '⚠️ Échec de l’actualisation'
+                 : '✔ Actualisé à ' + new Date().toLocaleTimeString('fr-FR'));
+    b.textContent = '🔄';
+    b.disabled = false;
+  };
+})();
+    /* ===== Retirer les mini-bougies hors des heures de marché ===== */
+(function(){
+  const PAIRES = ['XAUUSD','EURUSD','GBPUSD','AUDUSD'];
+  const fmtNY = new Intl.DateTimeFormat('en-US', { timeZone:'America/New_York', month:'numeric', day:'numeric', weekday:'short', hour:'numeric', minute:'numeric', hourCycle:'h23' });
+  const memo = new Map();
+
+  function pause(sym, ms){
+    const cle = sym + ms;
+    if(memo.has(cle)) return memo.get(cle);
+    const p = {};
+    fmtNY.formatToParts(new Date(ms)).forEach(x => { p[x.type] = x.value; });
+    const h = +p.hour, min = h*60 + +p.minute;
+    const or = sym === 'XAUUSD';
+    const v = (or && h === 17) ||                                        /* pause de l'or, chaque jour */
+      (or && p.month === '12' && p.day === '24' && min >= 13*60 + 45);   /* veille de Noël */
+    memo.set(cle, v);
+    return v;
+  }
+
+  const base = chargerBougies;
+  chargerBougies = async function(sym, tf){
+    const d = await base(sym, tf);
+    if(!PAIRES.includes(sym) || tf >= 1440) return d;
+    return d.filter(x => !(pause(sym, x.t) && pause(sym, x.t + tf*60000 - 60000)));
+  };
+
+  const ferme = window.marcheFerme;
+  window.marcheFerme = sym => ferme(sym) || (PAIRES.includes(sym) && pause(sym, Date.now()));
+  actualiser();
+})();
 </script>
 </body>
 </html>
