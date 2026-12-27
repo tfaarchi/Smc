@@ -6215,6 +6215,39 @@ actualiser();
     if(cle !== vu || Date.now() - quand > 15000){ vu = cle; quand = Date.now(); charger(); }
   }, 1000);
 })();
+  /* ===== Bouton : zones valides des jours précédents ===== */
+(function(){
+  let on = false;
+  try{ on = localStorage.getItem('smcAnc') === '1'; }catch(e){}
+
+  function debutJour(){
+    const ferme = window.marcheFerme(etat.symbole) && jour.decal === 0 && window.dernierJ;
+    const d = ferme ? new Date(window.dernierJ) : new Date();
+    if(!ferme) d.setDate(d.getDate() - jour.decal);
+    return d.setHours(0,0,0,0);
+  }
+
+  const base = estIntacte;
+  estIntacte = function(z, b){
+    const t = b[z.i].t, debut = debutJour();
+    if(t >= debut + 86400000) return false;   // jours suivants : masqués
+    if(!on && t < debut) return false;        // jours précédents : selon le bouton
+    return base(z, b);
+  };
+
+  const bt = document.createElement('button');
+  bt.textContent = '🗓️ Jours précédents';
+  bt.style.flex = 'none';
+  bt.classList.toggle('actif', on);
+  bt.onclick = () => {
+    on = !on;
+    try{ localStorage.setItem('smcAnc', on ? '1' : '0'); }catch(e){}
+    bt.classList.toggle('actif', on);
+    actualiser();
+  };
+  $('zon').parentNode.appendChild(bt);
+  actualiser();
+})();
 </script>
 </body>
 </html>
