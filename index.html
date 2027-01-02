@@ -6226,6 +6226,208 @@ actualiser();
     if(cle !== vu || Date.now() - quand > 30000){ vu = cle; quand = Date.now(); charger(); }
   }, 1000);
 })();
+    /* ===== Silver Bullet (ICT) : 1er FVG M5 entre 10h et 11h New York ===== */
+(function(){
+  const M5 = 300000;
+  const EXPIRE = 16;   /* ordre non rempli annulé à 16h New York */
+  const fmtNY = new Intl.DateTimeFormat('en-CA', { timeZone:'America/New_York', year:'numeric', month:'2-digit', day:'2-digit', hour:'2-digit', minute:'2-digit', hourCycle:'h23' });
+  const ny = ms => {
+    const p = {};
+    fmtNY.formatToParts(new Date(ms)).forEach(x => { p[x.type] = x.value; });
+    return { jour:p.year + '-' + p.month + '-' + p.day, min:(+p.hour)*60 + +p.minute };
+  };
+  const ferme = x => x.lu ? x.lu >= x.t + M5 : x.t + M5 <= Date.now();
+
+  /* Dernier sommet (achat) ou creux (vente) au-delà du gap, formé avant lui */
+  function objectif(b, i, s, bord){
+    for(let p=i-1; p>=2 && p>i-100; p--){
+      const v = s > 0 ? b[p].h : -b[p].l;
+      let pivot = true;
+      for(let j=1;j<=2;j++){
+        const g = s > 0 ? b[p-j].h : -b[p-j].l, d = s > 0 ? b[p+j].h : -b[p+j].l;
+        if(!(v > g && v >= d)) pivot = false;
+      }
+      if(pivot && v > s*bord) return s*v;
+    }
+    return null;
+  }
+
+  function analyser(b, limite){
+    const dans = x => { const m = ny(x.t).min; return m >= 600 && m < 660; };
+    let der = -1;
+    for(let k=b.length-1;k>=0;k--) if(b[k].t < limite && dans(b[k])){ der = k; break; }
+    if(der < 0) return null;
+    const date = ny(b[der].t).jour;
+    const f = [];
+    b.forEach((x,k) => { if(dans(x) && ny(x.t).jour === date) f.push(k); });
+    const r = { date, debut:b[f[0]].t, fin:b[f[0]].t + (660 - ny(b[f[0]].t).min)*60000, gap:null };
+
+    /* Premier gap : 2e et 3e bougies dans la fenêtre. Un seul, jamais le deuxième */
+    for(const m of f){
+      const i = m - 1, k = m + 1, a = b[i], c = b[k];
+      if(i < 0 || !c || !dans(a) || !dans(c) || !ferme(c) || c.t - a.t !== 2*M5) continue;
+      const s = c.l > a.h ? 1 : c.h < a.l ? -1 : 0;
+      if(!s) continue;
+      const haut = s > 0 ? c.l : a.l, bas = s > 0 ? a.h : c.h;
+      const entree = (haut + bas)/2, stop = s > 0 ? a.l : a.h;
+      const cible = objectif(b, i, s, s > 0 ? haut : bas);
+      const risque = Math.abs(entree - stop);
+      const g = r.gap = { s, haut, bas, entree, stop, cible, t:a.t, connu:c.t + M5, etat:'attente', rr:null };
+      if(cible === null || !risque){ g.etat = 'sansObjectif'; g.sortie = r.fin; break; }
+      g.rr = +((cible - entree)*s/risque).toFixed(2);
+
+      let rempli = false;
+      for(let j=k+1;j<b.length;j++){
+        const x = b[j], h = ny(x.t);
+        g.dernier = x.t + M5;
+        const touche = s > 0 ? x.l <= entree : x.h >= entree;
+        const perdu = s > 0 ? x.l <= stop : x.h >= stop;
+        const gagne = s > 0 ? x.h >= cible : x.l <= cible;
+        if(!rempli){
+          if(h.jour !== date || h.min >= EXPIRE*60){ g.etat = 'expire'; break; }
+          if(touche){ rempli = true; g.etat = 'ouvert'; if(perdu){ g.etat = 'stop'; break; } }
+          else if(gagne){ g.etat = 'parti'; break; }
+        } else {
+          if(perdu){ g.etat = 'stop'; break; }
+          if(gagne){ g.etat = 'gagne'; break; }
+        }
+      }
+      if(g.etat !== 'attente' && g.etat !== 'ouvert') g.sortie = g.sortie || g.dernier;
+      break;
+    }
+    return r;
+  }
+
+  /* Toutes les fenêtres présentes dans les données, de la plus récente à la plus ancienne */
+  function historique(b){
+    const h = [];
+    for(let r = analyser(b, Infinity); r; r = analyser(b, r.debut)) h.push(r);
+    return h;
+  }
+
+  /* ---------- Carte ---------- */
+  let on = true;
+  try{ on = localStorage.getItem('smcSB') !== '0'; }catch(e){}
+  let res = null, hist = [], sym = '', occupe = false, signale = '';
+
+  const carte = document.createElement('div');
+  carte.className = 'carte';
+  carte.innerHTML = '<h3>🎯 Silver Bullet</h3><button id="sbOn"></button><div id="sbTxt" style="margin-top:8px;font-size:14px;line-height:1.6"></div>';
+  $('idees').parentNode.insertAdjacentElement('beforebegin', carte);
+
+  function afficher(){
+    $('sbOn').textContent = on ? '● Activé' : '○ Désactivé';
+    $('sbOn').classList.toggle('actif', on);
+    const el = $('sbTxt');
+    if(!on){ el.textContent = ''; return; }
+    if(!res || sym !== etat.symbole){ el.textContent = 'Aucune fenêtre dans les données pour le moment.'; return; }
+    const g = res.gap;
+    let html = '<div class="petit">' + sym + ' · M5 · fenêtre : ' + hh(res.debut) + ' à ' + hc(res.fin) + '</div>';
+    if(!g){
+      el.innerHTML = html + (Date.now() < res.fin ? '⏳ Fenêtre ouverte : pas encore de gap.' : '⛔ Fenêtre fermée sans gap : pas de trade.');
+      return;
+    }
+    const etats = { attente:'⏳ Ordre limite en attente', ouvert:'▶ Ordre rempli, trade en cours', gagne:'✅ Objectif atteint',
+      stop:'❌ Stop touché', parti:'⛔ Objectif atteint sans remplir l’ordre : trop tard', expire:'⛔ Ordre expiré',
+      sansObjectif:'⛔ Aucun sommet/creux à viser : pas de trade' };
+    html += '<b>' + (g.s > 0 ? 'ACHAT' : 'VENTE') + '</b> · ' + etats[g.etat] +
+      '<br>Gap : ' + fmt(g.bas) + ' - ' + fmt(g.haut) + '<br>Entrée (milieu) : ' + fmt(g.entree) + '<br>Stop : ' + fmt(g.stop);
+    if(g.cible !== null) html += '<br>Objectif : ' + fmt(g.cible) + ' (' + g.rr + 'R)';
+    el.innerHTML = html;
+    if(g.etat === 'attente'){
+      const b = document.createElement('button');
+      b.textContent = 'Prendre en démo';
+      b.onclick = () => prendre(g.s, g.entree, g.stop, g.cible, g.rr, 'SilverBullet');
+      el.append(document.createElement('br'), b);
+    }
+  }
+
+  async function charger(){
+    if(!on || occupe || $('porte').style.display === 'flex') return;
+    occupe = true;
+    const s = etat.symbole;
+    try{
+      const m5 = await chargerBougies(s, 5);
+      hist = historique(m5);
+      res = analyser(m5, new Date().setHours(24,0,0,0) - jour.decal*86400000);
+      sym = s;
+      const g = res && res.gap;
+      /* Message dès que le 1er gap de la fenêtre du jour se forme, achat ou vente */
+      if(g && Date.now() < res.fin + M5 && signale !== s + g.t){
+        signale = s + g.t;
+        let m = $('sbMsg');
+        if(!m){
+          m = document.createElement('div');
+          m.id = 'sbMsg';
+          m.style.cssText = 'position:fixed;left:12px;right:12px;top:80px;z-index:180;background:#f5c542;color:#222;padding:16px;border-radius:12px;font-weight:700;white-space:pre-line;text-align:center';
+          m.onclick = () => { m.style.display = 'none'; };
+          document.body.appendChild(m);
+        }
+        m.textContent = '🎯 SILVER BULLET · ' + s + '\nUn gap ' + (g.s > 0 ? 'haussier (achat)' : 'baissier (vente)') +
+          ' vient de se former\nZone : ' + fmt(g.bas) + ' - ' + fmt(g.haut) + '\nEntrée au milieu : ' + fmt(g.entree) +
+          '\n(touche pour fermer)';
+        m.style.display = 'block';
+        if(navigator.vibrate) navigator.vibrate([300,150,300,150,300]);
+        try{
+          const ac = new (window.AudioContext || window.webkitAudioContext)();
+          const o = ac.createOscillator(); o.frequency.value = 880;
+          o.connect(ac.destination); o.start(); o.stop(ac.currentTime + 0.8);
+        }catch(e){}
+      }
+      afficher(); dessiner();
+    }catch(e){ $('sbTxt').textContent = 'Données indisponibles.'; }
+    occupe = false;
+  }
+
+  $('sbOn').onclick = () => {
+    on = !on;
+    try{ localStorage.setItem('smcSB', on ? '1' : '0'); }catch(e){}
+    afficher(); charger(); dessiner();
+  };
+
+  /* ---------- Graphique ---------- */
+  const avant = dessiner;
+  dessiner = function(){
+    avant();
+    const b = etat.bougies;
+    if(!on || !hist.length || sym !== etat.symbole || etat.tf > 60 || b.length < 5 || vue.zones === false) return;
+    const g = geo(), dur = etat.tf*60000;
+    const X = t => {
+      let i = b.findIndex(q => q.t + dur > t);
+      if(i < 0) i = b.length;
+      return g.marge + (i - g.debut)*g.pas;
+    };
+    const Y = p => g.H - (p - g.min)/(g.max - g.min)*g.H;
+    cx.save();
+    cx.beginPath(); cx.rect(g.marge, 0, g.W - 66 - g.marge, g.H); cx.clip();
+    hist.forEach(w => {
+      const x1 = X(w.debut), x2 = X(w.fin);
+      cx.fillStyle = 'rgba(77,163,255,0.10)'; cx.fillRect(x1, 0, x2 - x1, g.H);
+      cx.fillStyle = '#4da3ff'; cx.font = 'bold 10px sans-serif'; cx.fillText('Silver Bullet', x1 + 3, 12);
+      const z = w.gap;
+      if(!z) return;
+      const xa = X(z.t), xb = z.sortie ? Math.max(x2, X(z.sortie)) : g.W;
+      cx.fillStyle = 'rgba(245,197,66,0.3)';
+      cx.fillRect(xa, Y(z.haut), xb - xa, Math.max(2, Y(z.bas) - Y(z.haut)));
+      [['Entrée', z.entree, '#fff'], ['Stop', z.stop, '#ff5c5c'], ['Objectif', z.cible, '#00e676']].forEach(([nom, p, col]) => {
+        if(p === null) return;
+        cx.strokeStyle = cx.fillStyle = col;
+        cx.beginPath(); cx.moveTo(xa, Y(p)); cx.lineTo(xb, Y(p)); cx.stroke();
+        cx.fillText(nom + ' ' + fmt(p), Math.max(g.marge, xa) + 3, Y(p) - 3);
+      });
+    });
+    cx.restore();
+  };
+
+  let vu = '';
+  setInterval(() => {
+    const cle = etat.symbole + '|' + jour.decal;
+    if(cle !== vu){ vu = cle; res = null; hist = []; afficher(); charger(); }
+  }, 1000);
+  setInterval(charger, 30000);
+  afficher();
+})();
+
 </script>
 </body>
 </html>
