@@ -6427,7 +6427,199 @@ actualiser();
   setInterval(charger, 30000);
   afficher();
 })();
+  /* ===== Break of Structure : cassure en clôture, repli, confirmation ===== */
+(function(){
+  const N = 2;   /* bougies de chaque côté pour valider un sommet ou un creux */
 
+  /* Écrit pour l'achat ; la vente utilise les prix inversés */
+  function detecter(src, dur){
+    const out = [];
+    const clos = k => src[k].lu ? src[k].lu >= src[k].t + dur : k < src.length - 1;
+    [1,-1].forEach(s => {
+      const b = s > 0 ? src : src.map(x => ({ t:x.t, o:-x.o, h:-x.l, l:-x.h, c:-x.c }));
+      const H = [], L = [];
+      let z = null;   /* cassure en attente de son repli */
+      for(let k=0;k<b.length;k++){
+        const x = b[k], p = k - N;
+        if(p >= N){
+          let h = true, l = true;
+          for(let j=1;j<=N;j++){
+            if(!(b[p].h > b[p-j].h && b[p].h >= b[p+j].h)) h = false;
+            if(!(b[p].l < b[p-j].l && b[p].l <= b[p+j].l)) l = false;
+          }
+          if(h) H.push({ i:p, p:b[p].h, pris:false });
+          if(l) L.push({ i:p, p:b[p].l });
+        }
+
+        /* Après la cassure : repli sur le niveau, puis bougie suivante qui clôture au-dessus */
+        if(z){
+          if(z.touche < 0){
+            if(x.l <= z.niveau){ z.touche = k; z.creux = x.l; }
+            else z.sommet = Math.max(z.sommet, x.h);
+          } else {
+            z.creux = Math.min(z.creux, x.l);
+            if(clos(k) && x.c > z.niveau){
+              let atr = 0;
+              for(let j=Math.max(0,k-14);j<k;j++) atr += b[j].h - b[j].l;
+              z.conf = k; z.entree = x.c;
+              z.stop = z.creux - 0.1*atr/Math.min(14,k);
+              z.cible = z.sommet;
+              z.etat = z.cible > z.entree ? 'ouvert' : 'sansObjectif';
+              for(let m=k+1;m<b.length && z.etat === 'ouvert';m++){
+                if(b[m].l <= z.stop){ z.etat = 'stop'; z.fin = m; }
+                else if(b[m].h >= z.cible){ z.etat = 'gagne'; z.fin = m; }
+              }
+              z = null;
+            }
+          }
+          /* clôture sous le dernier creux : la tendance est cassée */
+          if(z && clos(k) && x.c < z.protege){ z.etat = 'annule'; z.fin = k; z = null; }
+        }
+
+        /* Cassure : CLÔTURE au-dessus du dernier sommet (une mèche ne compte pas) */
+        const h1 = H[H.length-1], h2 = H[H.length-2], l1 = L[L.length-1], l2 = L[L.length-2];
+        if(!h2 || !l2 || h1.pris || !clos(k) || x.c <= h1.p) continue;
+        h1.pris = true;
+        if(!(h1.p > h2.p && l1.p > l2.p)) continue;   /* sommets et creux de plus en plus hauts */
+        if(z){ z.etat = 'remplace'; z.fin = k; }
+        z = { s, niveau:h1.p, i0:h1.i, k, protege:l1.p, sommet:x.h, touche:-1, conf:-1, etat:'repli' };
+        out.push(z);
+      }
+    });
+    /* retour aux prix réels pour la vente */
+    out.forEach(z => { if(z.s < 0) ['niveau','sommet','creux','entree','stop','cible','protege'].forEach(c => { if(z[c] !== undefined) z[c] = -z[c]; }); });
+    return out.sort((a,b) => a.k - b.k);
+  }
+
+  let on = true;
+  try{ on = localStorage.getItem('smcBOS') !== '0'; }catch(e){}
+  let liste = [], cle = '';
+  const dejaDit = new Set();
+
+  const carte = document.createElement('div');
+  carte.className = 'carte';
+  carte.innerHTML = '<h3>📈 Break of Structure</h3><button id="bosOn"></button><div id="bosTxt" style="margin-top:8px;font-size:14px;line-height:1.6"></div>';
+  $('idees').parentNode.insertAdjacentElement('beforebegin', carte);
+
+  function message(txt){
+    let m = $('bosMsg');
+    if(!m){
+      m = document.createElement('div');
+      m.id = 'bosMsg';
+      m.style.cssText = 'position:fixed;left:12px;right:12px;top:230px;z-index:179;background:#4da3ff;color:#04121f;padding:16px;border-radius:12px;font-weight:700;white-space:pre-line;text-align:center';
+      m.onclick = () => { m.style.display = 'none'; };
+      document.body.appendChild(m);
+    }
+    m.textContent = txt + '\n(touche pour fermer)';
+    m.style.display = 'block';
+    if(navigator.vibrate) navigator.vibrate([300,150,300]);
+  }
+
+  function afficher(){
+    $('bosOn').textContent = on ? '● Activé' : '○ Désactivé';
+    $('bosOn').classList.toggle('actif', on);
+    const el = $('bosTxt'), b = etat.bougies, z = liste[liste.length-1];
+    if(!on){ el.textContent = ''; return; }
+    if(!z){ el.textContent = 'Aucune cassure de structure pour le moment.'; return; }
+    const etats = { repli: z.touche < 0 ? '⏳ Cassure : attendre le repli' : '🟠 Repli fait : attendre la clôture', ouvert:'✅ Entrée confirmée',
+      gagne:'✅ Objectif atteint', stop:'❌ Stop touché', annule:'⛔ Tendance cassée : annulé', sansObjectif:'⛔ Entrée au-delà de l’objectif : pas de trade' };
+    let html = '<div class="petit">' + etat.symbole + ' · cassure du ' + hh(b[z.k].t) + '</div><b>' + (z.s > 0 ? 'ACHAT' : 'VENTE') + '</b> · ' + etats[z.etat] +
+      '<br>Niveau cassé : ' + fmt(z.niveau);
+    if(z.conf >= 0) html += '<br>Entrée : ' + fmt(z.entree) + '<br>Stop : ' + fmt(z.stop) + '<br>Objectif : ' + fmt(z.cible);
+    const rr = z.conf >= 0 ? +(Math.abs(z.cible - z.entree)/Math.abs(z.entree - z.stop)).toFixed(2) : 0;
+    el.innerHTML = html + (rr && z.etat !== 'sansObjectif' ? ' (' + rr + 'R)' : '');
+    if(z.etat === 'ouvert' && z.conf >= b.length-3){
+      const bt = document.createElement('button');
+      bt.textContent = 'Prendre en démo';
+      bt.onclick = () => prendre(z.s, z.entree, z.stop, z.cible, rr, 'BOS');
+      el.append(document.createElement('br'), bt);
+    }
+  }
+
+  function signaler(){
+    const b = etat.bougies;
+    liste.forEach(z => {
+      const entree = z.etat === 'ouvert' && z.conf >= b.length-2;
+      const casse = z.etat === 'repli' && z.k >= b.length-2;
+      if(!entree && !casse) return;
+      const id = [etat.symbole, etat.tf, z.s, b[z.k].t, entree].join('|');
+      if(dejaDit.has(id)) return;
+      dejaDit.add(id);
+      message('📈 ' + etat.symbole + ' · ' + (z.s > 0 ? 'ACHAT' : 'VENTE') + '\n' +
+        (entree ? 'Entrée confirmée à ' + fmt(z.entree) + '\nStop : ' + fmt(z.stop) + '\nObjectif : ' + fmt(z.cible)
+                : 'Cassure de structure à ' + fmt(z.niveau) + '\nAttends le repli, n’entre pas encore'));
+    });
+  }
+
+  $('bosOn').onclick = () => {
+    on = !on;
+    try{ localStorage.setItem('smcBOS', on ? '1' : '0'); }catch(e){}
+    cle = ''; dessiner(); afficher();
+  };
+
+  const avant = dessiner;
+  dessiner = function(){
+    avant();
+    const b = etat.bougies;
+    if(!on || b.length < 30){ if(cle !== 'vide'){ cle = 'vide'; liste = []; afficher(); } return; }
+    const d = b[b.length-1], nv = [etat.symbole, etat.tf, b.length, d.t, d.h, d.l, d.lu].join('|');
+    if(nv !== cle){ cle = nv; liste = detecter(b, etat.tf*60000); afficher(); signaler(); }
+    if(vue.zones === false) return;
+    const g = geo(), X = i => g.marge + (i - g.debut + 0.5)*g.pas, Y = p => g.H - (p - g.min)/(g.max - g.min)*g.H;
+    const trait = (x1, x2, p, col, nom) => {
+      cx.strokeStyle = cx.fillStyle = col;
+      cx.beginPath(); cx.moveTo(x1, Y(p)); cx.lineTo(x2, Y(p)); cx.stroke();
+      cx.fillText(nom, x1 + 3, Y(p) - 3);
+    };
+    cx.save();
+    cx.beginPath(); cx.rect(g.marge, 0, g.W - 66 - g.marge, g.H); cx.clip();
+    cx.font = 'bold 10px sans-serif';
+    liste.filter(z => smcVoirZone(z.s) && z.etat !== 'remplace').slice(-6).forEach(z => {
+      trait(X(z.i0), X(z.conf >= 0 ? z.conf : z.fin ?? b.length-1), z.niveau, '#4da3ff', 'BOS ' + (z.s > 0 ? '↑' : '↓'));
+      if(z.conf < 0 || z.etat === 'sansObjectif') return;
+      const x1 = X(z.conf), x2 = z.fin !== undefined ? X(z.fin) : g.W;
+      trait(x1, x2, z.entree, '#ffffff', 'Entrée');
+      trait(x1, x2, z.stop, '#ff5c5c', 'Stop');
+      trait(x1, x2, z.cible, '#00e676', 'Objectif');
+    });
+    cx.restore();
+  };
+  dessiner(); afficher();
+})();
+/* ===== Plus de mini-bougies quand le marché est fermé ===== */
+(function(){
+  const PAIRES = ['XAUUSD','XAUTUSD','EURUSD','GBPUSD','AUDUSD'];
+  const ny = new Intl.DateTimeFormat('en-US', { timeZone:'America/New_York', month:'numeric', day:'numeric', hour:'numeric', hourCycle:'h23' });
+
+  /* Soirs du 24 et du 31 décembre, après 17h New York */
+  function soirFerie(ms){
+    const p = {};
+    ny.formatToParts(new Date(ms)).forEach(x => { p[x.type] = x.value; });
+    return +p.month === 12 && (+p.day === 24 || +p.day === 31) && +p.hour >= 17;
+  }
+
+  const ancienFerme = window.marcheFerme;
+  window.marcheFerme = sym => ancienFerme(sym) || (PAIRES.includes(sym) && soirFerie(Date.now()));
+
+  const base = chargerBougies;
+  chargerBougies = async function(sym, tf){
+    let d = await base(sym, tf);
+    if(!PAIRES.includes(sym) || tf >= 1440) return d;
+    d = d.filter(x => !soirFerie(x.t));
+
+    /* Marché fermé : retirer les bougies minuscules à la fin */
+    if(window.marcheFerme(sym) && d.length > 50){
+      const tailles = d.slice(-300).map(x => x.h - x.l).sort((a,b) => a - b);
+      const seuil = tailles[Math.floor(tailles.length/2)] * 0.15;
+      let n = d.length;
+      while(n > 50 && d[n-1].h - d[n-1].l <= seuil) n--;
+      d = d.slice(0, n);
+    }
+    if(tf === 60 && d.length) window.dernierJ = d[d.length-1].t;
+    return d;
+  };
+  actualiser();
+})();
 </script>
 </body>
 </html>
